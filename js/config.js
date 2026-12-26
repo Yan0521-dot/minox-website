@@ -35,8 +35,8 @@ MINOX.config = {
   backend: {
     // Supabase project → Project Settings → API. Both values are safe to publish:
     // the database rules in supabase/schema.sql decide what each visitor may do.
-    SUPABASE_URL: '',
-    SUPABASE_ANON_KEY: '',
+    SUPABASE_URL: 'https://fzunlkdqymjcszgfpnyg.supabase.co',
+    SUPABASE_ANON_KEY: 'sb_publishable_dPq4A1-dlMu0VQoIQ4H2CA_XnKMngnL',
     // 'auto' → uses Supabase once the two values above are filled in; until then
     //          accounts and the shop show "coming soon".
     // 'demo' → everything works, but is saved only in this browser. For trying things out.
