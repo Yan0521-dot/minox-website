@@ -44,7 +44,7 @@ MINOX.team = [
     name: 'Keshvini A/P Raj Kapoor',
     role: 'Creative & Product Development',
     dept: 'Creative',
-    photo: '',
+    photo: 'assets/team/keshvini.jpg',
     bio: 'Turns ideas into garments. Develops clothing concepts and collections, manages samples and specifications, and keeps every piece true to the MINOX aesthetic.',
   },
   {
