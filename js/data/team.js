@@ -60,7 +60,7 @@ MINOX.team = [
     name: 'Kushaalaa Mohana Raj',
     role: 'Supply Chain & Fulfilment',
     dept: 'Supply chain',
-    photo: '',
+    photo: 'assets/team/kushaalaa.jpg',
     bio: 'Gets MINOX pieces into people\u2019s hands. Works with suppliers and manufacturers, manages inventory and stock, and oversees packaging, shipping and delivery.',
   },
 ];
