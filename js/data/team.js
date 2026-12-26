@@ -52,7 +52,7 @@ MINOX.team = [
     name: 'Ahmad Bin Mohamed Samir',
     role: 'Sales & Customer Relations',
     dept: 'Sales',
-    photo: '',
+    photo: 'assets/team/ahmad.jpg',
     bio: 'The voice customers hear. Builds sales strategy, looks after enquiries and feedback, and explores retail and business partnerships.',
   },
   {
