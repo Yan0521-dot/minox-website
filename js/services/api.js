@@ -1,100 +1,298 @@
 /* ==========================================================================
-   Service layer — the ONLY place the UI asks for data.
-   Today every call is answered locally (mock). When the backend exists,
-   replace the mock branch of each function with the fetch() shown beside it;
-   the UI code does not need to change.
+   Service layer — the ONLY place pages ask for data.
+
+   Three modes, same functions:
+     supabase  real database, accounts and photo storage (config.backend keys set)
+     demo      everything works but is saved in this browser only (js/services/demo.js)
+     offline   no backend yet: shop and accounts say "coming soon"
+
+   Every function returns a Promise. Errors are thrown as Error objects whose
+   message can be shown to the visitor.
    ========================================================================== */
 window.MINOX = window.MINOX || {};
 
 (function () {
   const cfg = MINOX.config;
-  const wait = (v) => new Promise((r) => setTimeout(() => r(v), 120));
+  const b = cfg.backend;
+  const hasKeys = !!(b.SUPABASE_URL && b.SUPABASE_ANON_KEY);
 
-  const store = {
+  // ?demo in the address turns on demo mode for this tab (only while Supabase is not set up).
+  if (!hasKeys && /[?&]demo\b/.test(location.search)) { try { sessionStorage.setItem('minox.demo', '1'); } catch (e) { /* ignore */ } }
+  const demoAsked = (() => { try { return sessionStorage.getItem('minox.demo') === '1'; } catch (e) { return false; } })();
+
+  const mode = b.MODE === 'demo' || (!hasKeys && demoAsked) ? 'demo' : hasKeys ? 'supabase' : 'offline';
+
+  /* --- Small browser store (bag, demo data) ------------------------------- */
+  const local = {
     get(key, fallback) {
       try { const v = localStorage.getItem('minox.' + key); return v ? JSON.parse(v) : fallback; }
       catch (e) { return fallback; }
     },
     set(key, value) {
-      try { localStorage.setItem('minox.' + key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ }
+      try { localStorage.setItem('minox.' + key, JSON.stringify(value)); }
+      catch (e) { throw new Error('This browser is out of storage space.'); }
     },
   };
 
-  async function http(path, options = {}) {
-    const res = await fetch(cfg.api.BASE_URL + path, {
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      ...options,
-    });
-    if (!res.ok) throw new Error((await res.text()) || res.statusText);
-    return res.json();
+  /* --- Bag (kept in the browser until checkout) --------------------------- */
+  // Lines are { variantId, productId, qty }. Prices are never stored here:
+  // the database works out the price when the order is placed.
+  const listeners = new Set();
+  const cart = {
+    items() { return local.get('cart', []); },
+    count() { return cart.items().reduce((n, i) => n + i.qty, 0); },
+    save(items) { local.set('cart', items); listeners.forEach((fn) => fn(items)); },
+    add(productId, variantId, qty = 1) {
+      const items = cart.items();
+      const hit = items.find((i) => i.variantId === variantId);
+      hit ? (hit.qty = Math.min(20, hit.qty + qty)) : items.push({ productId, variantId, qty });
+      cart.save(items);
+    },
+    setQty(variantId, qty) {
+      cart.save(cart.items().map((i) => (i.variantId === variantId ? { ...i, qty: Math.max(1, Math.min(20, qty)) } : i)));
+    },
+    remove(variantId) { cart.save(cart.items().filter((i) => i.variantId !== variantId)); },
+    clear() { cart.save([]); },
+    onChange(fn) { listeners.add(fn); },
+    // Joins the bag with current products: price, stock, missing items.
+    detail(products) {
+      return cart.items().map((i) => {
+        const p = products.find((x) => x.id === i.productId);
+        const v = p && p.variants.find((x) => x.id === i.variantId);
+        return { ...i, product: p || null, variant: v || null, ok: !!(p && v && p.status === 'live') };
+      });
+    },
+  };
+  window.addEventListener('storage', (e) => { if (e.key === 'minox.cart') listeners.forEach((fn) => fn(cart.items())); });
+
+  /* --- Shared helpers ------------------------------------------------------ */
+  const sortProducts = (list) => list
+    .map((p) => ({ ...p, variants: [...(p.variants || [])].sort((a, c) => a.sort - c.sort) }))
+    .sort((a, c) => a.sort - c.sort || String(c.created_at).localeCompare(String(a.created_at)));
+
+  const friendly = (err) => {
+    const m = (err && (err.message || err.error_description || err.msg)) || String(err);
+    if (/Invalid login credentials/i.test(m)) return 'Email or password is not right.';
+    if (/Email not confirmed/i.test(m)) return 'Please confirm your email first — check your inbox for the link.';
+    if (/already registered|already been registered/i.test(m)) return 'There is already an account with this email. Try logging in.';
+    if (/Password should be/i.test(m)) return 'Password needs at least 8 characters.';
+    if (/rate limit/i.test(m)) return 'Too many tries. Please wait a minute and try again.';
+    if (/row-level security|permission denied/i.test(m)) return 'You don’t have permission to do that.';
+    if (/duplicate key.*slug/i.test(m)) return 'Another item already uses that link name. Change the name slightly.';
+    if (/Failed to fetch|NetworkError/i.test(m)) return 'Can’t reach the server. Check your connection and try again.';
+    return m;
+  };
+  const fail = (err) => { throw new Error(friendly(err)); };
+
+  /* ========================================================================
+     Offline: nothing is connected yet
+     ======================================================================== */
+  function offlineBackend() {
+    const soon = () => Promise.reject(new Error('Accounts open together with the shop. Follow @' + cfg.brand.handle + ' for the launch date.'));
+    return {
+      auth: { user: async () => null, onChange() {}, signUp: soon, signIn: soon, signOut: async () => {}, resetPassword: soon, updateProfile: soon, updatePassword: soon },
+      shop: {
+        settings: async () => ({ shop_open: false, shipping_west_sen: 800, shipping_east_sen: 1500, free_shipping_over_sen: null }),
+        collections: async () => [],
+        products: async () => [],
+      },
+      orders: { place: soon, mine: async () => [], cancel: soon },
+      admin: null,
+    };
   }
 
-  const shopClosed = { ok: false, reason: 'coming_soon' };
+  /* ========================================================================
+     Supabase
+     ======================================================================== */
+  function supabaseBackend() {
+    if (!window.supabase || !window.supabase.createClient) throw new Error('js/vendor/supabase.js did not load');
+    const sb = window.supabase.createClient(b.SUPABASE_URL, b.SUPABASE_ANON_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    });
+    const PRODUCT_SELECT = '*, collection:collections(id, name, slug), variants:product_variants(*)';
+    const ORDER_SELECT = '*, items:order_items(*), events:order_events(*)';
+    const sortOrder = (o) => ({ ...o, events: [...(o.events || [])].sort((a, c) => a.id - c.id) });
+    const pageUrl = (page) => new URL(page, location.href).href.split('#')[0].split('?')[0];
 
-  /* --- Products --------------------------------------------------------- */
-  const products = {
-    list() {
-      if (cfg.api.USE_MOCK) return wait(MINOX.products);
-      return http('/products');                          // GET /api/products
-    },
-    get(id) {
-      if (cfg.api.USE_MOCK) return wait(MINOX.products.find((p) => p.id === id) || null);
-      return http('/products/' + encodeURIComponent(id)); // GET /api/products/:id
-    },
-  };
+    let cached; // profile of the signed-in user (undefined = not loaded yet)
+    async function user() {
+      if (cached !== undefined) return cached;
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return (cached = null);
+      const { data, error } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+      if (error) fail(error);
+      return (cached = data || { id: session.user.id, email: session.user.email, role: 'customer' });
+    }
+    sb.auth.onAuthStateChange((event) => { if (event !== 'TOKEN_REFRESHED') cached = undefined; });
 
-  /* --- Auth ------------------------------------------------------------- */
-  const auth = {
-    current() { return store.get('user', null); },
-    async login(email, password) {
-      if (!cfg.features.SHOP_OPEN) return shopClosed;
-      if (cfg.api.USE_MOCK) { const user = { email }; store.set('user', user); return { ok: true, user }; }
-      const user = await http('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
-      store.set('user', user); return { ok: true, user };
-    },
-    async signup(name, email, password) {
-      if (!cfg.features.SHOP_OPEN) return shopClosed;
-      if (cfg.api.USE_MOCK) { const user = { name, email }; store.set('user', user); return { ok: true, user }; }
-      const user = await http('/auth/signup', { method: 'POST', body: JSON.stringify({ name, email, password }) });
-      store.set('user', user); return { ok: true, user };
-    },
-    async logout() {
-      if (!cfg.api.USE_MOCK) await http('/auth/logout', { method: 'POST' });
-      store.set('user', null); return { ok: true };
-    },
-  };
+    const auth = {
+      user,
+      // fn(event) — event is 'SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED', …
+      onChange(fn) { sb.auth.onAuthStateChange((event) => { if (event !== 'TOKEN_REFRESHED' && event !== 'INITIAL_SESSION') setTimeout(() => fn(event)); }); },
+      async signUp({ name, email, password }) {
+        const { data, error } = await sb.auth.signUp({
+          email, password,
+          options: { data: { full_name: name }, emailRedirectTo: pageUrl('account.html') },
+        });
+        if (error) fail(error);
+        // Supabase returns a user with no identities when the email is already taken.
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) fail('already registered');
+        cached = undefined;
+        return { needsConfirm: !data.session };
+      },
+      async signIn(email, password) {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) fail(error);
+        cached = undefined;
+        return user();
+      },
+      async signOut() { await sb.auth.signOut(); cached = null; },
+      async resetPassword(email) {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: pageUrl('account.html') + '?reset=1' });
+        if (error) fail(error);
+      },
+      async updatePassword(password) {
+        const { error } = await sb.auth.updateUser({ password });
+        if (error) fail(error);
+      },
+      async updateProfile({ full_name, phone }) {
+        const me = await user();
+        const { data, error } = await sb.from('profiles').update({ full_name, phone }).eq('id', me.id).select().single();
+        if (error) fail(error);
+        return (cached = data);
+      },
+    };
 
-  /* --- Cart (kept in the browser until checkout) ------------------------ */
-  const cart = {
-    items() { return store.get('cart', []); },
-    count() { return cart.items().reduce((n, i) => n + i.qty, 0); },
-    add(productId, size, qty = 1) {
-      if (!cfg.features.SHOP_OPEN) return shopClosed;
-      const items = cart.items();
-      const hit = items.find((i) => i.productId === productId && i.size === size);
-      hit ? (hit.qty += qty) : items.push({ productId, size, qty });
-      store.set('cart', items); return { ok: true, items };
-    },
-    remove(productId, size) {
-      store.set('cart', cart.items().filter((i) => !(i.productId === productId && i.size === size)));
-    },
-    clear() { store.set('cart', []); },
-  };
+    const shop = {
+      async settings() {
+        const { data, error } = await sb.from('store_settings').select('*').maybeSingle();
+        if (error) fail(error);
+        return data || { shop_open: false };
+      },
+      async collections() {
+        const { data, error } = await sb.from('collections').select('*').order('sort').order('name');
+        if (error) fail(error);
+        return data;
+      },
+      async products({ all = false } = {}) {
+        let q = sb.from('products').select(PRODUCT_SELECT);
+        if (!all) q = q.eq('status', 'live');
+        const { data, error } = await q;
+        if (error) fail(error);
+        return sortProducts(data);
+      },
+    };
 
-  /* --- Orders & payment ------------------------------------------------- */
-  // Payment is created on the server (never in the browser). The server talks to
-  // a Malaysian gateway (e.g. Billplz, ToyyibPay, iPay88, Razer, Stripe FPX)
-  // and returns a redirect URL for FPX / Touch 'n Go / DuitNow.
-  const orders = {
-    async checkout(shippingDetails, paymentMethod) {
-      if (!cfg.features.SHOP_OPEN) return shopClosed;
-      return http('/orders', {                             // POST /api/orders
-        method: 'POST',
-        body: JSON.stringify({ items: cart.items(), shipping: shippingDetails, paymentMethod }),
-      }); // -> { orderId, paymentUrl }  then: location.href = paymentUrl
-    },
-  };
+    const orders = {
+      async place({ items, shipping, payment_method }) {
+        const { data, error } = await sb.rpc('place_order', {
+          items: items.map((i) => ({ variant_id: i.variantId, qty: i.qty })), shipping, payment_method,
+        });
+        if (error) fail(error);
+        return Array.isArray(data) ? data[0] : data;
+      },
+      async mine() {
+        const me = await user();
+        if (!me) return [];
+        const { data, error } = await sb.from('orders').select(ORDER_SELECT).eq('user_id', me.id).order('created_at', { ascending: false });
+        if (error) fail(error);
+        return data.map(sortOrder);
+      },
+      async cancel(id) {
+        const { error } = await sb.rpc('cancel_order', { order_id: id });
+        if (error) fail(error);
+      },
+    };
 
-  MINOX.api = { products, auth, cart, orders, store };
+    const admin = {
+      async saveCollection(c) {
+        const row = { name: c.name, slug: c.slug, description: c.description || null, sort: c.sort || 0 };
+        const q = c.id ? sb.from('collections').update(row).eq('id', c.id) : sb.from('collections').insert(row);
+        const { data, error } = await q.select().single();
+        if (error) fail(error);
+        return data;
+      },
+      async deleteCollection(id) {
+        const { error } = await sb.from('collections').delete().eq('id', id);
+        if (error) fail(error);
+      },
+      async saveProduct(p, variants) {
+        const row = {
+          name: p.name, slug: p.slug, colour: p.colour || null, description: p.description || null,
+          collection_id: p.collection_id || null, price_sen: p.price_sen, compare_at_sen: p.compare_at_sen ?? null,
+          image_urls: p.image_urls || [], status: p.status, sort: p.sort || 0,
+        };
+        const q = p.id ? sb.from('products').update(row).eq('id', p.id) : sb.from('products').insert(row);
+        const { data: saved, error } = await q.select().single();
+        if (error) fail(error);
+
+        const { data: existing, error: e1 } = await sb.from('product_variants').select('id').eq('product_id', saved.id);
+        if (e1) fail(e1);
+        const keep = variants.filter((v) => v.id).map((v) => v.id);
+        const gone = existing.filter((v) => !keep.includes(v.id)).map((v) => v.id);
+        if (gone.length) { const { error: e2 } = await sb.from('product_variants').delete().in('id', gone); if (e2) fail(e2); }
+        for (const [i, v] of variants.entries()) {
+          const vr = { product_id: saved.id, size: v.size, stock: v.stock, sku: v.sku || null, sort: i };
+          const { error: e3 } = v.id
+            ? await sb.from('product_variants').update(vr).eq('id', v.id)
+            : await sb.from('product_variants').insert(vr);
+          if (e3) fail(/duplicate key/.test(e3.message) ? 'Each size can only be listed once.' : e3);
+        }
+        return saved;
+      },
+      async deleteProduct(id) {
+        const { error } = await sb.from('products').delete().eq('id', id);
+        if (error) fail(error);
+      },
+      async uploadImage(file) {
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+        const path = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error } = await sb.storage.from('product-images').upload(path, file, { cacheControl: '31536000', upsert: false, contentType: file.type });
+        if (error) fail(error);
+        return sb.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+      },
+      async orders({ status } = {}) {
+        let q = sb.from('orders').select(ORDER_SELECT).order('created_at', { ascending: false }).limit(500);
+        if (status) q = q.eq('status', status);
+        const { data, error } = await q;
+        if (error) fail(error);
+        return data.map(sortOrder);
+      },
+      async updateOrder(id, patch) {
+        const { data, error } = await sb.from('orders').update(patch).eq('id', id).select(ORDER_SELECT).single();
+        if (error) fail(error);
+        return sortOrder(data);
+      },
+      async saveSettings(patch) {
+        const { data, error } = await sb.from('store_settings').update(patch).eq('id', true).select().single();
+        if (error) fail(error);
+        return data;
+      },
+      async adminEmails() {
+        const { data, error } = await sb.from('admin_emails').select('*').order('added_at');
+        if (error) fail(error);
+        return data;
+      },
+      async addAdminEmail(email) {
+        const { error } = await sb.from('admin_emails').insert({ email: email.trim().toLowerCase() });
+        if (error) fail(/duplicate/.test(error.message) ? 'That email is already an admin.' : error);
+      },
+      async removeAdminEmail(email) {
+        const { error } = await sb.from('admin_emails').delete().eq('email', email);
+        if (error) fail(error);
+      },
+    };
+
+    return { auth, shop, orders, admin, client: sb };
+  }
+
+  let impl;
+  try {
+    impl = mode === 'supabase' ? supabaseBackend() : mode === 'demo' ? MINOX.demoBackend({ local, sortProducts, friendly }) : offlineBackend();
+  } catch (e) {
+    console.error('Backend failed to start, falling back to offline mode:', e);
+    impl = offlineBackend();
+  }
+
+  MINOX.api = { mode, cart, local, friendly, ...impl };
 })();

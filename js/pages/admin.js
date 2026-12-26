@@ -1,0 +1,460 @@
+/* Admin page: shirts (products, sizes, stock, photos), collections, orders, settings.
+   Every change is also checked by the database rules (only admins may write). */
+(function () {
+  const { config: cfg, api, ui } = MINOX;
+  const { $, $$, esc, money, date, slugify, toast, status, steps, payLabel, orderNo, trackUrl, pic, stockOf } = ui;
+  ui.doodleBg();
+  ui.demoBanner();
+
+  const A = api.admin;
+  let me = null;
+  let products = [];
+  let collections = [];
+  let orders = [];
+  let settings = {};
+  let orderFilter = 'todo';
+  let productFilter = '';
+
+  const rm = (sen) => (sen == null ? '' : (sen / 100).toFixed(2));
+  const toSen = (v) => (v === '' || v == null ? null : Math.round(parseFloat(v) * 100));
+  const stop = (html) => { $('#loading').hidden = true; $('#stop').hidden = false; $('#stop').innerHTML = `<div class="panel narrow" style="margin:0">${html}</div>`; };
+  const openDlg = (d) => d.showModal();
+  $$('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) d.close(); }));
+  const setMsg = (el, text, err) => { el.textContent = text || ''; el.classList.toggle('err', !!err); };
+
+  /* --- Navigation ----------------------------------------------------------- */
+  function view(name) {
+    $$('.side [data-view]').forEach((b) => b.setAttribute('aria-current', b.dataset.view === name));
+    $$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== name));
+    history.replaceState(null, '', '#' + name);
+    if (name === 'orders') loadOrders();
+    window.scrollTo(0, 0);
+  }
+  $$('.side [data-view]').forEach((b) => b.addEventListener('click', () => view(b.dataset.view)));
+  document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); view(g.dataset.go); } });
+
+  /* --- Loading -------------------------------------------------------------- */
+  async function loadCatalog() {
+    [products, collections, settings] = await Promise.all([api.shop.products({ all: true }), api.shop.collections(), api.shop.settings()]);
+    renderProducts();
+    renderCollections();
+    renderSettings();
+  }
+  async function loadOrders() {
+    try { orders = await A.orders(); }
+    catch (e) { toast(e.message); return; }
+    renderOrders();
+    renderOverview();
+  }
+
+  /* --- Overview -------------------------------------------------------------- */
+  function renderOverview() {
+    const n = (s) => orders.filter((o) => o.status === s).length;
+    const revenue = orders.filter((o) => o.payment_status === 'paid' && o.status !== 'cancelled').reduce((t, o) => t + o.total_sen, 0);
+    const live = products.filter((p) => p.status === 'live');
+    $('#hello').textContent = `Signed in as ${me.email}.`;
+    $('#shopState').innerHTML = settings.shop_open
+      ? `<b>The shop is open.</b><span class="small">${live.length} live shirt(s). <a href="#" data-go="settings" style="text-decoration:underline">Change in Settings</a></span>`
+      : `<b>The shop is closed — visitors see “Coming soon”.</b><span class="small">Add your shirts, set them to Live, then open the shop in <a href="#" data-go="settings" style="text-decoration:underline">Settings</a>.</span>`;
+    $('#stats').innerHTML = [
+      [n('pending_payment'), 'Waiting for payment'],
+      [n('paid') + n('packing'), 'To pack and send'],
+      [n('shipped'), 'On the way'],
+      [money(revenue), 'Paid sales'],
+    ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+    const todo = orders.filter((o) => ['pending_payment', 'paid', 'packing'].includes(o.status));
+    $('#todo').innerHTML = todo.length
+      ? `<div class="items">${todo.slice(0, 8).map((o) => `<div class="item"><a href="#" data-order="${esc(o.id)}" style="text-decoration:underline">${orderNo(o)}</a><span class="badge s-${o.status}">${status[o.status]}</span></div>`).join('')}</div>`
+      : '<p class="small muted">Nothing waiting. 🎉</p>';
+    const low = [];
+    live.forEach((p) => p.variants.forEach((v) => { if (v.stock <= 3) low.push({ p, v }); }));
+    $('#lowStock').innerHTML = low.length
+      ? `<div class="items">${low.slice(0, 12).map(({ p, v }) => `<div class="item"><a href="#" data-product="${esc(p.id)}" style="text-decoration:underline">${esc(p.name)}${p.colour ? ' — ' + esc(p.colour) : ''} (${esc(v.size)})</a><b>${v.stock === 0 ? 'Sold out' : v.stock + ' left'}</b></div>`).join('')}</div>`
+      : '<p class="small muted">All live sizes have more than 3 in stock.</p>';
+    const waiting = n('pending_payment') + n('paid') + n('packing');
+    $('#ordersCount').hidden = !waiting;
+    $('#ordersCount').textContent = waiting;
+  }
+
+  /* --- Shirts ----------------------------------------------------------------- */
+  function renderProducts() {
+    const list = products.filter((p) => !productFilter || p.status === productFilter);
+    $('#productRows').innerHTML = list.length ? list.map((p) => `
+      <tr class="click" data-product="${esc(p.id)}">
+        <td><div class="thumb">${pic(p)}</div></td>
+        <td><b>${esc(p.name)}</b>${p.colour ? `<br><span class="small muted">${esc(p.colour)}</span>` : ''}</td>
+        <td>${esc((p.collection && p.collection.name) || '—')}</td>
+        <td>${money(p.price_sen)}${p.compare_at_sen ? `<br><s class="small muted">${money(p.compare_at_sen)}</s>` : ''}</td>
+        <td>${stockOf(p)}<br><span class="small muted">${p.variants.map((v) => `${esc(v.size)}:${v.stock}`).join(' ')}</span></td>
+        <td><span class="badge s-${p.status}">${esc(p.status)}</span></td>
+      </tr>`).join('') : `<tr><td colspan="6" class="empty-note">No shirts here yet. Click “+ Add a shirt”.</td></tr>`;
+  }
+  $$('#productFilter .chip').forEach((c) => c.addEventListener('click', () => {
+    productFilter = c.dataset.f;
+    $$('#productFilter .chip').forEach((x) => x.setAttribute('aria-pressed', x === c));
+    renderProducts();
+  }));
+
+  // Editor
+  const pDlg = $('#productDlg');
+  const pForm = $('#productForm');
+  let editing = null; // { id?, image_urls: [], variants: [] }
+
+  function renderPhotos() {
+    $('#pPhotos').innerHTML = editing.image_urls.map((u, i) => `
+      <div class="photo ${i === 0 ? 'main' : ''}">
+        <div class="thumb"><img src="${esc(u)}" alt=""></div>
+        <div class="row">${i ? `<button type="button" data-main="${i}">Make main</button>` : '<span class="small">Main</span>'}<button type="button" data-unphoto="${i}">Remove</button></div>
+      </div>`).join('') + `<label class="drop" for="pFile">+ Add photos<br><span class="hint">or drop here</span></label>`;
+  }
+  function renderSizes() {
+    $('#pSizes').innerHTML = editing.variants.length ? editing.variants.map((v, i) => `
+      <div class="size-row">
+        <input aria-label="Size" value="${esc(v.size)}" data-vsize="${i}" maxlength="12" required>
+        <input aria-label="Stock for ${esc(v.size)}" type="number" min="0" step="1" value="${v.stock}" data-vstock="${i}" required>
+        <input class="sku" aria-label="SKU (optional)" placeholder="SKU (optional)" value="${esc(v.sku || '')}" data-vsku="${i}" maxlength="40">
+        <button class="btn btn-sm" type="button" data-unsize="${i}" aria-label="Remove size ${esc(v.size)}">Remove</button>
+      </div>`).join('') : '<p class="small muted">No sizes yet — add some below.</p>';
+    const have = editing.variants.map((v) => v.size.toUpperCase());
+    $('#pQuickSizes').innerHTML = cfg.sizes.filter((s) => !have.includes(s)).map((s) => `<button class="btn btn-sm" type="button" data-addsize="${s}">+ ${s}</button>`).join('')
+      + '<button class="btn btn-sm" type="button" data-addsize="">+ Other size</button>';
+  }
+
+  function openProduct(p) {
+    editing = p
+      ? { id: p.id, slug: p.slug, image_urls: [...(p.image_urls || [])], variants: p.variants.map((v) => ({ ...v })) }
+      : { image_urls: [], variants: cfg.sizes.filter((s) => s !== 'XS').map((s) => ({ size: s, stock: 0 })) };
+    pForm.reset();
+    $('#pTitle').textContent = p ? 'Edit shirt' : 'Add a shirt';
+    $('#pCollection').innerHTML = '<option value="">No collection</option>' + collections.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+    if (p) {
+      pForm.name.value = p.name; pForm.colour.value = p.colour || ''; pForm.price.value = rm(p.price_sen);
+      pForm.compare.value = rm(p.compare_at_sen); pForm.collection_id.value = p.collection_id || '';
+      pForm.description.value = p.description || ''; pForm.status.value = p.status; pForm.sort.value = p.sort || 0;
+    }
+    $('#pDelete').hidden = !p;
+    setMsg($('#pMsg'), '');
+    renderPhotos();
+    renderSizes();
+    openDlg(pDlg);
+  }
+  $('#newProduct').addEventListener('click', () => openProduct(null));
+  document.addEventListener('click', (e) => {
+    const r = e.target.closest('[data-product]');
+    if (!r) return;
+    e.preventDefault();
+    const p = products.find((x) => x.id === r.dataset.product);
+    if (p) openProduct(p);
+  });
+
+  // Keep typed size/stock values in `editing` before re-rendering the list.
+  function syncSizes() {
+    $$('[data-vsize]', pDlg).forEach((el) => (editing.variants[el.dataset.vsize].size = el.value.trim()));
+    $$('[data-vstock]', pDlg).forEach((el) => (editing.variants[el.dataset.vstock].stock = Math.max(0, parseInt(el.value, 10) || 0)));
+    $$('[data-vsku]', pDlg).forEach((el) => (editing.variants[el.dataset.vsku].sku = el.value.trim()));
+  }
+  pDlg.addEventListener('click', (e) => {
+    const t = e.target;
+    if (t.dataset.main) { const [u] = editing.image_urls.splice(+t.dataset.main, 1); editing.image_urls.unshift(u); renderPhotos(); }
+    if (t.dataset.unphoto) { editing.image_urls.splice(+t.dataset.unphoto, 1); renderPhotos(); }
+    if (t.dataset.unsize) { syncSizes(); editing.variants.splice(+t.dataset.unsize, 1); renderSizes(); }
+    if (t.dataset.addsize !== undefined) {
+      syncSizes();
+      const size = t.dataset.addsize || (prompt('Size name (for example 3XL or Free size):') || '').trim();
+      if (size) { editing.variants.push({ size, stock: 0 }); renderSizes(); }
+    }
+  });
+
+  async function addFiles(files) {
+    const imgs = [...files].filter((f) => f.type.startsWith('image/'));
+    if (!imgs.length) return;
+    for (const f of imgs) {
+      if (f.size > 8 * 1024 * 1024) { toast(f.name + ' is bigger than 8 MB. Please use a smaller photo.'); continue; }
+      setMsg($('#pMsg'), `Uploading ${f.name}…`);
+      try { editing.image_urls.push(await A.uploadImage(f)); renderPhotos(); }
+      catch (err) { setMsg($('#pMsg'), err.message, true); return; }
+    }
+    setMsg($('#pMsg'), 'Photos added. Remember to save.');
+  }
+  $('#pFile').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+  pDlg.addEventListener('dragover', (e) => { if (e.target.closest('.photos')) e.preventDefault(); });
+  pDlg.addEventListener('drop', (e) => { if (e.target.closest('.photos')) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
+
+  pForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    syncSizes();
+    const f = pForm;
+    const sizes = editing.variants.map((v) => v.size.toUpperCase());
+    if (editing.variants.some((v) => !v.size)) return setMsg($('#pMsg'), 'Every size needs a name.', true);
+    if (new Set(sizes).size !== sizes.length) return setMsg($('#pMsg'), 'Each size can only be listed once.', true);
+    if (f.status.value === 'live' && !editing.variants.length) return setMsg($('#pMsg'), 'Add at least one size before making it live.', true);
+    const price = toSen(f.price.value);
+    if (price == null || price < 0) return setMsg($('#pMsg'), 'Enter a price.', true);
+    const name = f.name.value.trim();
+    const colour = f.colour.value.trim();
+    const row = {
+      id: editing.id, name, colour,
+      slug: editing.slug || slugify(name + (colour ? '-' + colour : '')) || 'shirt-' + Date.now().toString(36),
+      price_sen: price, compare_at_sen: toSen(f.compare.value), collection_id: f.collection_id.value || null,
+      description: f.description.value.trim(), image_urls: editing.image_urls, status: f.status.value, sort: parseInt(f.sort.value, 10) || 0,
+    };
+    $('#pSave').disabled = true;
+    setMsg($('#pMsg'), 'Saving…');
+    try {
+      let saved;
+      try { saved = await A.saveProduct(row, editing.variants); }
+      catch (err) {
+        // Same name and colour as another shirt: make the link name unique and try once more.
+        if (editing.id || !/link name/.test(err.message)) throw err;
+        saved = await A.saveProduct({ ...row, slug: row.slug + '-' + Date.now().toString(36).slice(-4) }, editing.variants);
+      }
+      pDlg.close();
+      toast(`${saved.name} saved${saved.status === 'live' ? ' — it is live in the shop' : ''}.`);
+      await loadCatalog();
+      renderOverview();
+    } catch (err) { setMsg($('#pMsg'), err.message, true); }
+    finally { $('#pSave').disabled = false; }
+  });
+
+  $('#pDelete').addEventListener('click', async () => {
+    if (!confirm('Delete this shirt for good? Past orders keep their details.\n\nTip: choose “Archived” instead to just hide it.')) return;
+    try { await A.deleteProduct(editing.id); pDlg.close(); toast('Shirt deleted.'); await loadCatalog(); renderOverview(); }
+    catch (err) { setMsg($('#pMsg'), err.message, true); }
+  });
+
+  /* --- Collections ------------------------------------------------------------- */
+  const cDlg = $('#collectionDlg');
+  const cForm = $('#collectionForm');
+  let editingC = null;
+  function renderCollections() {
+    $('#collectionRows').innerHTML = collections.length ? collections.map((c) => `
+      <tr>
+        <td><b>${esc(c.name)}</b>${c.description ? `<br><span class="small muted">${esc(c.description)}</span>` : ''}</td>
+        <td>${products.filter((p) => p.collection_id === c.id).length}</td>
+        <td>${c.sort}</td>
+        <td><div class="row" style="justify-content:flex-end"><button class="btn btn-sm" data-cedit="${esc(c.id)}">Edit</button><button class="btn btn-sm btn-danger" data-cdel="${esc(c.id)}">Delete</button></div></td>
+      </tr>`).join('') : '<tr><td colspan="4" class="empty-note">No collections yet.</td></tr>';
+  }
+  function openCollection(c) {
+    editingC = c;
+    cForm.reset();
+    $('#cTitle').textContent = c ? 'Edit collection' : 'Add a collection';
+    if (c) { cForm.name.value = c.name; cForm.description.value = c.description || ''; cForm.sort.value = c.sort || 0; }
+    setMsg($('#cMsg'), '');
+    openDlg(cDlg);
+  }
+  $('#newCollection').addEventListener('click', () => openCollection(null));
+  $('#collectionRows').addEventListener('click', async (e) => {
+    const ed = e.target.closest('[data-cedit]');
+    if (ed) openCollection(collections.find((c) => c.id === ed.dataset.cedit));
+    const del = e.target.closest('[data-cdel]');
+    if (del && confirm('Delete this collection? Its shirts stay, just without a collection.')) {
+      try { await A.deleteCollection(del.dataset.cdel); toast('Collection deleted.'); await loadCatalog(); }
+      catch (err) { toast(err.message); }
+    }
+  });
+  cForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = cForm.name.value.trim();
+    try {
+      await A.saveCollection({ id: editingC && editingC.id, name, slug: (editingC && editingC.slug) || slugify(name), description: cForm.description.value.trim(), sort: parseInt(cForm.sort.value, 10) || 0 });
+      cDlg.close();
+      toast('Collection saved.');
+      await loadCatalog();
+    } catch (err) { setMsg($('#cMsg'), err.message, true); }
+  });
+
+  /* --- Orders -------------------------------------------------------------------- */
+  const filters = [
+    ['todo', 'To do', (o) => ['pending_payment', 'paid', 'packing'].includes(o.status)],
+    ['all', 'All', () => true],
+    ...Object.keys(status).map((s) => [s, status[s], (o) => o.status === s]),
+  ];
+  function renderOrders() {
+    $('#orderFilter').innerHTML = filters.map(([k, label, fn]) => `<button class="chip" data-of="${k}" aria-pressed="${k === orderFilter}">${esc(label)} (${orders.filter(fn).length})</button>`).join('');
+    const fn = filters.find((f) => f[0] === orderFilter)[2];
+    const list = orders.filter(fn);
+    $('#orderRows').innerHTML = list.length ? list.map((o) => `
+      <tr class="click" data-order="${esc(o.id)}">
+        <td><b>${orderNo(o)}</b></td>
+        <td>${date(o.created_at, true)}</td>
+        <td>${esc(o.ship_name)}<br><span class="small muted">${esc(o.email)}</span></td>
+        <td>${o.items.reduce((n, i) => n + i.qty, 0)}</td>
+        <td>${money(o.total_sen)}</td>
+        <td><span class="badge ${o.payment_status === 'paid' ? 's-paid' : o.payment_status === 'unpaid' ? 's-pending_payment' : 's-cancelled'}">${esc(o.payment_status)}</span><br><span class="small muted">${esc(payLabel(o.payment_method))}</span></td>
+        <td><span class="badge s-${o.status}">${esc(status[o.status])}</span></td>
+      </tr>`).join('') : '<tr><td colspan="7" class="empty-note">No orders here.</td></tr>';
+  }
+  $('#orderFilter').addEventListener('click', (e) => { const c = e.target.closest('[data-of]'); if (c) { orderFilter = c.dataset.of; renderOrders(); } });
+  $('#refreshOrders').addEventListener('click', loadOrders);
+
+  const oDlg = $('#orderDlg');
+  function openOrder(o) {
+    const address = `${o.ship_name}\n${o.ship_phone}\n${o.ship_line1}${o.ship_line2 ? '\n' + o.ship_line2 : ''}\n${o.ship_postcode} ${o.ship_city}\n${o.ship_state}, ${o.ship_country}`;
+    const locked = o.status === 'cancelled';
+    const url = trackUrl(o.courier, o.tracking_no);
+    $('#oTitle').textContent = `${orderNo(o)} · ${status[o.status]}`;
+    $('#oBody').innerHTML = `
+      <div class="split2">
+        <div>
+          <p class="tiny muted">Items</p>
+          <div class="items" style="margin-top:8px">${o.items.map((i) => `<div class="item"><span>${i.qty} × ${esc(i.product_name)}${i.colour ? ' — ' + esc(i.colour) : ''} <b>(${esc(i.size)})</b></span><span>${money(i.unit_price_sen * i.qty)}</span></div>`).join('')}</div>
+          <div class="totals mt">
+            <div><span>Subtotal</span><span>${money(o.subtotal_sen)}</span></div>
+            <div><span>Delivery</span><span>${money(o.shipping_sen)}</span></div>
+            <div class="grand"><span>Total</span><span>${money(o.total_sen)}</span></div>
+          </div>
+          <dl class="kv mt">
+            <dt>Placed</dt><dd>${date(o.created_at, true)}</dd>
+            <dt>Customer</dt><dd><a href="mailto:${esc(o.email)}?subject=${encodeURIComponent('Your MINOX order ' + orderNo(o))}" style="text-decoration:underline">${esc(o.email)}</a></dd>
+            <dt>Pays with</dt><dd>${esc(payLabel(o.payment_method))}</dd>
+            ${o.customer_note ? `<dt>Their note</dt><dd>${esc(o.customer_note)}</dd>` : ''}
+          </dl>
+        </div>
+        <div>
+          <div class="spread"><p class="tiny muted">Ship to</p><button class="btn btn-sm" type="button" id="copyAddr">Copy address</button></div>
+          <p class="small copyable" style="margin-top:8px">${esc(address)}</p>
+          <p class="tiny muted mt">History</p>
+          <ul class="timeline" style="margin-top:8px">${o.events.map((e) => `<li><time>${date(e.created_at, true)}</time><span>${esc(status[e.status] || e.status)}${e.note && e.note !== 'Order placed' ? ' — ' + esc(e.note) : ''}</span></li>`).join('')}</ul>
+        </div>
+      </div>
+      <form class="form panel mt" id="orderForm" style="background:#fafaf8">
+        <h2 style="margin:0">Update</h2>
+        ${locked ? '<p class="small">This order is cancelled and its stock went back on the shelf. It can’t be reopened.</p>' : ''}
+        <div class="row2">
+          <label>Status<select name="status" ${locked ? 'disabled' : ''}>${Object.keys(status).map((s) => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${status[s]}</option>`).join('')}</select></label>
+          <label>Payment<select name="payment_status">${['unpaid', 'paid', 'refunded', 'failed'].map((s) => `<option ${s === o.payment_status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+        </div>
+        <div class="row3">
+          <label>Courier<input name="courier" list="couriers" value="${esc(o.courier || '')}" placeholder="J&T Express"></label>
+          <label>Tracking number<input name="tracking_no" value="${esc(o.tracking_no || '')}"></label>
+          <label>Payment reference <span class="hint">Optional</span><input name="payment_ref" value="${esc(o.payment_ref || '')}"></label>
+        </div>
+        <datalist id="couriers"><option>J&T Express</option><option>Pos Laju</option><option>Ninja Van</option><option>DHL eCommerce</option><option>City-Link Express</option><option>GDEX</option><option>Shopee Express</option></datalist>
+        ${url ? `<p class="small"><a href="${esc(url)}" target="_blank" rel="noopener" style="text-decoration:underline">Check tracking on the courier’s site ↗</a></p>` : ''}
+        <label>Private note <span class="hint">Only admins see this</span><textarea name="admin_note" rows="2">${esc(o.admin_note || '')}</textarea></label>
+        <div class="row">
+          <button class="btn btn-dark" type="submit">Save changes</button>
+          ${!locked && o.status === 'pending_payment' ? '<button class="btn" type="button" data-quick="paid">Mark as paid</button>' : ''}
+          ${!locked && ['paid', 'packing'].includes(o.status) ? '<button class="btn" type="button" data-quick="shipped">Mark as shipped</button>' : ''}
+          ${!locked && o.status === 'shipped' ? '<button class="btn" type="button" data-quick="delivered">Mark as delivered</button>' : ''}
+        </div>
+        <p class="msg" id="oMsg" role="status"></p>
+      </form>`;
+    $('#copyAddr').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(address); toast('Address copied.'); } catch (e) { toast('Copy didn’t work — select the address and copy it.'); }
+    });
+    const form = $('#orderForm');
+    const save = async (patch) => {
+      if (patch.status === 'cancelled' && o.status !== 'cancelled' && !confirm('Cancel this order? Its items go back into stock, and it can’t be reopened.')) return;
+      if (patch.status === 'shipped' && !patch.tracking_no && !confirm('No tracking number yet. Mark as shipped anyway?')) return;
+      $$('button', form).forEach((b) => (b.disabled = true));
+      try {
+        const updated = await A.updateOrder(o.id, patch);
+        orders = orders.map((x) => (x.id === o.id ? updated : x));
+        renderOrders(); renderOverview();
+        toast(`${orderNo(o)} updated.`);
+        openOrder(updated);
+      } catch (err) { setMsg($('#oMsg'), err.message, true); $$('button', form).forEach((b) => (b.disabled = false)); }
+    };
+    const fields = () => {
+      const f = new FormData(form);
+      const patch = {
+        payment_status: f.get('payment_status'), courier: f.get('courier').trim() || null,
+        tracking_no: f.get('tracking_no').trim() || null, payment_ref: f.get('payment_ref').trim() || null, admin_note: f.get('admin_note').trim() || null,
+      };
+      if (!locked) patch.status = f.get('status');
+      return patch;
+    };
+    form.addEventListener('submit', (e) => { e.preventDefault(); save(fields()); });
+    form.addEventListener('click', (e) => {
+      const q = e.target.closest('[data-quick]');
+      if (!q) return;
+      const patch = { ...fields(), status: q.dataset.quick };
+      if (q.dataset.quick === 'paid') patch.payment_status = 'paid';
+      save(patch);
+    });
+    if (!oDlg.open) openDlg(oDlg);
+  }
+  document.addEventListener('click', (e) => {
+    const r = e.target.closest('[data-order]');
+    if (!r) return;
+    e.preventDefault();
+    const o = orders.find((x) => x.id === r.dataset.order);
+    if (o) openOrder(o);
+  });
+
+  /* --- Settings ------------------------------------------------------------------- */
+  const sForm = $('#settingsForm');
+  function renderSettings() {
+    sForm.shop_open.checked = !!settings.shop_open;
+    sForm.shipping_west.value = rm(settings.shipping_west_sen);
+    sForm.shipping_east.value = rm(settings.shipping_east_sen);
+    sForm.free_over.value = rm(settings.free_shipping_over_sen);
+  }
+  sForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const open = sForm.shop_open.checked;
+    if (open && !settings.shop_open && !products.some((p) => p.status === 'live')) {
+      if (!confirm('No shirts are Live yet, so the shop would be empty. Open it anyway?')) return;
+    }
+    try {
+      settings = await A.saveSettings({
+        shop_open: open, shipping_west_sen: toSen(sForm.shipping_west.value) || 0,
+        shipping_east_sen: toSen(sForm.shipping_east.value) || 0, free_shipping_over_sen: toSen(sForm.free_over.value),
+      });
+      setMsg($('#settingsMsg'), open ? 'Saved. The shop is open.' : 'Saved. The shop shows “Coming soon”.');
+      renderOverview();
+    } catch (err) { setMsg($('#settingsMsg'), err.message, true); }
+  });
+
+  async function renderAdmins() {
+    try {
+      const list = await A.adminEmails();
+      $('#adminRows').innerHTML = list.map((a) => `<tr><td>${esc(a.email)}${a.email === me.email ? ' <span class="small muted">(you)</span>' : ''}</td>
+        <td style="text-align:right">${a.email === me.email ? '' : `<button class="btn btn-sm btn-danger" data-unadmin="${esc(a.email)}">Remove</button>`}</td></tr>`).join('');
+    } catch (err) { $('#adminRows').innerHTML = `<tr><td>${esc(err.message)}</td></tr>`; }
+  }
+  $('#adminRows').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-unadmin]');
+    if (!b || !confirm(`Remove admin access for ${b.dataset.unadmin}?`)) return;
+    try { await A.removeAdminEmail(b.dataset.unadmin); toast('Admin removed.'); renderAdmins(); } catch (err) { toast(err.message); }
+  });
+  $('#addAdminForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { await A.addAdminEmail(e.target.email.value); e.target.reset(); toast('Admin added.'); renderAdmins(); } catch (err) { toast(err.message); }
+  });
+  if (A && A.resetDemo) {
+    $('#demoPanel').hidden = false;
+    $('#resetDemo').addEventListener('click', async () => {
+      if (!confirm('Delete all demo accounts, orders and shirts in this browser?')) return;
+      await A.resetDemo();
+      location.href = 'account.html';
+    });
+  }
+
+  /* --- Start ------------------------------------------------------------------------ */
+  async function start() {
+    if (api.mode === 'offline') {
+      return stop(`<h2>The database isn’t connected yet.</h2>
+        <p class="small">Follow the steps in README.md → “Database” to connect Supabase. Then sign up with ${esc(cfg.adminEmail)} and come back here.</p>
+        <p class="small mt">Want to try the admin page first? <a href="admin.html?demo" style="text-decoration:underline">Open it in demo mode</a> (saved in this browser only).</p>`);
+    }
+    try { me = await api.auth.user(); } catch (e) { return stop(`<p class="banner err">${esc(e.message)}</p>`); }
+    if (!me) return stop('<h2>Admin</h2><p class="small">Log in with the MINOX admin account to continue.</p><p class="mt"><a class="btn btn-dark" href="account.html?next=admin.html">Log in</a></p>');
+    if (me.role !== 'admin') return stop('<h2>This page is for the MINOX team.</h2><p class="small">You are logged in as ' + esc(me.email) + ', which is not an admin account.</p><p class="mt"><a class="btn btn-dark" href="index.html">Back to MINOX</a></p>');
+    try { await Promise.all([loadCatalog(), loadOrders()]); }
+    catch (e) { return stop(`<p class="banner err">${esc(e.message)}</p>`); }
+    renderAdmins();
+    $('#loading').hidden = true;
+    $('#adminApp').hidden = false;
+    const start = location.hash.slice(1);
+    view(['overview', 'products', 'collections', 'orders', 'settings'].includes(start) ? start : 'overview');
+  }
+  window.addEventListener('hashchange', () => {
+    const v = location.hash.slice(1);
+    if (!$('#adminApp').hidden && ['overview', 'products', 'collections', 'orders', 'settings'].includes(v)) view(v);
+  });
+  api.auth.onChange((event) => { if (event === 'SIGNED_OUT') location.href = 'account.html'; });
+  start();
+})();

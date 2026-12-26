@@ -31,7 +31,7 @@
   <a class="logo" href="#drop" aria-label="MINOX home"><img src="assets/img/logo-white.svg" alt="MINOX Label" width="120" height="40"></a>
   <div class="nav-r">
     <span class="loc">Malaysia | MYR RM</span>
-    <button class="ic" id="accountBtn" aria-label="Account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
+    <a class="ic" id="accountBtn" href="account.html" aria-label="Account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></a>
     <button class="ic" id="cartBtn" aria-label="Cart"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><b id="cartCount">0</b></button>
     <button class="ic burger" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="navLinks"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></svg></button>
   </div>
@@ -142,9 +142,9 @@
     <div class="grid-head">
       <div>
         <p class="tiny">Shop</p>
-        <h2>Coming soon.</h2>
+        <h2 id="shopTitle">Coming soon.</h2>
       </div>
-      <p class="head-note">The MINOX store is being stitched together. Launch dates, sizing and early access go out on our socials first.</p>
+      <p class="head-note" id="shopNote">The MINOX store is being stitched together. Launch dates, sizing and early access go out on our socials first.</p>
     </div>
     <div class="grid" id="grid"></div>
 
@@ -155,7 +155,7 @@
       </div>
       <div class="social-row" id="shopSocials"></div>
     </div>
-    <p class="tiny muted pay">Checkout will support <span id="payList"></span></p>
+    <p class="tiny muted pay"><span id="payLead">Checkout will support</span> <span id="payList"></span></p>
   </section>
 
   <!-- ============ NEWS ============ -->
@@ -257,7 +257,7 @@
 
   <div class="foot-cols">
     <div><p class="tiny">Follow</p><a id="fTiktok" target="_blank" rel="noopener">TikTok</a><a id="fInsta" target="_blank" rel="noopener">Instagram</a></div>
-    <div><p class="tiny">Customer</p><a href="#shop">Shop (soon)</a><a href="#" data-soon>Track order</a><a href="#" data-soon>Returns</a></div>
+    <div><p class="tiny">Customer</p><a href="#shop">Shop</a><a href="account.html">My account</a><a href="account.html#orders">Track order</a></div>
     <div><p class="tiny">Company</p><a href="#about">About</a><a href="#news">News</a><a href="#team" data-team>Team</a><a href="#collab" data-collab hidden>Collab</a></div>
     <div class="right"><p class="tiny">Malaysia</p><span class="small">Minimal. Original. Quality. Accessible. Purpose.</span><span class="small">© <span id="year"></span> MINOX Label</span></div>
   </div>
@@ -283,30 +283,10 @@
   </div>
 </dialog>
 
-<!-- ============ ACCOUNT DIALOG ============ -->
-<dialog class="modal" id="accountDlg" aria-labelledby="accTitle">
+<!-- ============ PRODUCT (size picker) ============ -->
+<dialog class="modal product-dlg" id="productDlg" aria-labelledby="pdName">
   <button class="close" data-close aria-label="Close">×</button>
-  <h3 id="accTitle">Your MINOX account</h3>
-  <div class="tabs" role="tablist">
-    <button role="tab" class="tab on" data-tab="login" aria-selected="true">Log in</button>
-    <button role="tab" class="tab" data-tab="signup" aria-selected="false">Sign up</button>
-  </div>
-  <form class="form" id="loginForm" data-pane="login">
-    <label>Email<input type="email" name="email" autocomplete="email" required></label>
-    <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
-    <button class="pill pill-dark" type="submit">Log in</button>
-  </form>
-  <form class="form" id="signupForm" data-pane="signup" hidden>
-    <label>Full name<input name="name" autocomplete="name" required></label>
-    <label>Email<input type="email" name="email" autocomplete="email" required></label>
-    <label>Password<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
-    <button class="pill pill-dark" type="submit">Create account</button>
-  </form>
-  <div class="signed" id="signedIn" hidden>
-    <p>Signed in as <b id="userEmail"></b></p>
-    <button class="pill pill-dark" id="logoutBtn" type="button">Log out</button>
-  </div>
-  <p class="note" id="accMsg" role="status"></p>
+  <div class="pd" id="pdBody"></div>
 </dialog>
 
 <!-- ============ CART DRAWER ============ -->
@@ -323,8 +303,11 @@
 <script src="js/config.js"></script>
 <script src="js/data/team.js"></script>
 <script src="js/data/content.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/services/demo.js"></script>
 <script src="js/services/api.js"></script>
 <script src="js/ui/doodles.js"></script>
+<script src="js/ui/common.js"></script>
 <script src="js/site.js"></script>
 </body>
 </html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My account — MINOX Label</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/img/logo-white.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Permanent+Marker&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="app-page">
+
+<header class="app-top">
+  <a class="logo" href="index.html" aria-label="MINOX home"><img src="assets/img/logo-black.svg" alt="MINOX Label" width="78" height="26"></a>
+  <nav aria-label="Main">
+    <a href="index.html#shop">Shop</a>
+    <a href="account.html" aria-current="page">Account</a>
+    <a href="admin.html" id="adminLink" hidden>Admin</a>
+  </nav>
+</header>
+
+<main class="app" id="top">
+  <p class="msg" id="loading">Loading…</p>
+
+  <!-- Signed out -->
+  <section id="authView" hidden>
+    <div class="narrow">
+      <h1>Your account</h1>
+      <p class="lead" id="authLead">Log in to check out faster and track your orders.</p>
+      <div class="banner soft" id="offlineNote" hidden><b>Accounts open together with the shop.</b><span>Follow @minox.label on TikTok and Instagram for the launch date.</span></div>
+      <div class="panel" id="authPanel">
+        <div class="tabs" role="tablist">
+          <button role="tab" class="tab on" data-tab="login" aria-selected="true">Log in</button>
+          <button role="tab" class="tab" data-tab="signup" aria-selected="false">Sign up</button>
+        </div>
+        <form class="form" id="loginForm" data-pane="login">
+          <label>Email<input type="email" name="email" autocomplete="email" required></label>
+          <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+          <button class="pill pill-dark" type="submit">Log in</button>
+          <button class="link" type="button" data-tab-go="forgot">Forgot your password?</button>
+        </form>
+        <form class="form" id="signupForm" data-pane="signup" hidden>
+          <label>Full name<input name="name" autocomplete="name" required maxlength="80"></label>
+          <label>Email<input type="email" name="email" autocomplete="email" required></label>
+          <label>Password <span class="hint">At least 8 characters</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+          <button class="pill pill-dark" type="submit">Create account</button>
+        </form>
+        <form class="form" id="forgotForm" data-pane="forgot" hidden>
+          <p class="small">Enter your email and we’ll send you a link to set a new password.</p>
+          <label>Email<input type="email" name="email" autocomplete="email" required></label>
+          <button class="pill pill-dark" type="submit">Send reset link</button>
+          <button class="link" type="button" data-tab-go="login">Back to log in</button>
+        </form>
+        <p class="msg mt" id="authMsg" role="status"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Set a new password (after clicking the reset link in the email) -->
+  <section id="resetView" hidden>
+    <div class="narrow">
+      <h1>New password</h1>
+      <form class="form panel" id="resetForm">
+        <label>New password <span class="hint">At least 8 characters</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+        <button class="pill pill-dark" type="submit">Save password</button>
+        <p class="msg" id="resetMsg" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- Signed in -->
+  <section id="meView" hidden>
+    <div class="spread">
+      <div>
+        <p class="tiny muted" id="meEmail"></p>
+        <h1 id="meHello">Hi.</h1>
+      </div>
+      <div class="row">
+        <a class="btn btn-dark" href="admin.html" id="adminBtn" hidden>Open admin page →</a>
+        <button class="btn" id="logoutBtn" type="button">Log out</button>
+      </div>
+    </div>
+    <div class="banner" id="placedBanner" hidden></div>
+
+    <div class="tabs mt" role="tablist" style="max-width: 360px">
+      <button role="tab" class="tab on" data-mtab="orders" aria-selected="true">My orders</button>
+      <button role="tab" class="tab" data-mtab="details" aria-selected="false">My details</button>
+    </div>
+
+    <div id="orders" data-mpane="orders">
+      <div class="orders" id="orderList"></div>
+    </div>
+
+    <div data-mpane="details" hidden>
+      <form class="form panel" id="profileForm" style="max-width: 560px">
+        <h2>Details</h2>
+        <label>Full name<input name="full_name" autocomplete="name" maxlength="80"></label>
+        <label>Phone <span class="hint">For delivery updates</span><input name="phone" type="tel" autocomplete="tel" maxlength="20" placeholder="012-345 6789"></label>
+        <button class="pill pill-dark" type="submit">Save details</button>
+        <p class="msg" id="profileMsg" role="status"></p>
+      </form>
+      <form class="form panel" id="passwordForm" style="max-width: 560px">
+        <h2>Change password</h2>
+        <label>New password <span class="hint">At least 8 characters</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+        <button class="pill" type="submit">Change password</button>
+        <p class="msg" id="passwordMsg" role="status"></p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="app-foot">
+  <span>© MINOX Label · Malaysia</span>
+  <span>Questions about an order? <a href="mailto:minox.co.contact@gmail.com" id="helpMail">minox.co.contact@gmail.com</a></span>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js"></script>
+<script src="js/data/content.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/services/demo.js"></script>
+<script src="js/services/api.js"></script>
+<script src="js/ui/doodles.js"></script>
+<script src="js/ui/common.js"></script>
+<script src="js/pages/account.js"></script>
+</body>
+</html>

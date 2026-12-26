@@ -1,0 +1,111 @@
+/* Checkout: delivery address, payment method, order summary, place order. */
+(function () {
+  const { config: cfg, api, ui } = MINOX;
+  const { $, esc, money, pic } = ui;
+  ui.doodleBg();
+  ui.demoBanner();
+
+  const form = $('#checkoutForm');
+  let settings = {};
+  let lines = [];
+
+  const stop = (html) => { $('#loading').hidden = true; $('#stop').hidden = false; $('#stop').innerHTML = `<div class="panel narrow" style="margin:0">${html}</div>`; };
+
+  // Delivery price follows the same rule as place_order() in the database.
+  const east = (state) => ['Sabah', 'Sarawak', 'Labuan'].includes(state);
+  function shipping(sub, state) {
+    if (settings.free_shipping_over_sen != null && sub >= settings.free_shipping_over_sen) return 0;
+    if (!state) return null;
+    return east(state) ? settings.shipping_east_sen : settings.shipping_west_sen;
+  }
+
+  function renderSummary() {
+    const ok = lines.filter((l) => l.ok);
+    const sub = ok.reduce((t, l) => t + l.product.price_sen * l.qty, 0);
+    const ship = shipping(sub, form.state.value);
+    $('#sumLines').innerHTML = lines.map((l) => (l.ok ? `
+      <div class="sum-line">
+        <div class="bag-pic">${pic(l.product)}</div>
+        <div><b>${esc(l.product.name)}</b><p class="small muted">${esc(l.product.colour || '')}${l.product.colour ? ' · ' : ''}${esc(l.variant.size)} · Qty ${l.qty}</p>
+          ${l.qty > l.variant.stock ? `<p class="small warn">Only ${l.variant.stock} left. Change it in your bag.</p>` : ''}</div>
+        <b>${money(l.product.price_sen * l.qty)}</b>
+      </div>` : `<div class="sum-line"><div></div><p class="small warn">An item is no longer available and will be removed.</p><span></span></div>`)).join('');
+    $('#sumSub').textContent = money(sub);
+    $('#sumShip').textContent = ship == null ? 'Choose your state' : ship === 0 ? 'Free' : money(ship);
+    $('#sumTotal').textContent = money(sub + (ship || 0));
+    const tooMany = ok.some((l) => l.qty > l.variant.stock);
+    $('#placeBtn').disabled = !ok.length || tooMany;
+  }
+
+  async function start() {
+    let me;
+    try {
+      me = await api.auth.user();
+      [settings] = await Promise.all([api.shop.settings()]);
+    } catch (e) { return stop(`<p class="banner err">${esc(e.message)}</p>`); }
+
+    if (!settings.shop_open || api.mode === 'offline') {
+      return stop('<h2>The shop opens soon.</h2><p class="small">Follow @minox.label on TikTok and Instagram to hear first.</p><p class="mt"><a class="btn btn-dark" href="index.html">Back to MINOX</a></p>');
+    }
+    if (!me) {
+      return stop('<h2>Log in to check out</h2><p class="small">You need an account so you can track your order. It takes a minute.</p><p class="mt row"><a class="btn btn-dark" href="account.html?next=checkout.html">Log in or sign up</a><a class="btn" href="index.html#shop">Back to shop</a></p>');
+    }
+    const products = await api.shop.products();
+    lines = api.cart.detail(products);
+    // Quietly drop items that are no longer for sale.
+    lines.filter((l) => !l.ok).forEach((l) => api.cart.remove(l.variantId));
+    if (!lines.some((l) => l.ok)) {
+      return stop('<h2>Your bag is empty.</h2><p class="mt"><a class="btn btn-dark" href="index.html#shop">Go to the shop</a></p>');
+    }
+
+    $('#stateSel').insertAdjacentHTML('beforeend', cfg.states.map((s) => `<option>${esc(s)}</option>`).join(''));
+    $('#payOpts').innerHTML = cfg.paymentMethods.map((m, i) => `
+      <label class="pay-opt"><input type="radio" name="payment" value="${esc(m.id)}" ${i === 0 ? 'checked' : ''}> ${esc(m.label)}</label>`).join('');
+    $('#payNote').textContent = cfg.paymentNote;
+
+    // Fill in what we know: profile, then the last address used on this device.
+    const saved = api.local.get('address', {});
+    form.name.value = saved.name || me.full_name || '';
+    form.phone.value = saved.phone || me.phone || '';
+    ['line1', 'line2', 'postcode', 'city', 'state'].forEach((k) => { if (saved[k]) form[k].value = saved[k]; });
+
+    $('#loading').hidden = true;
+    form.hidden = false;
+    renderSummary();
+  }
+
+  form.state.addEventListener('change', renderSummary);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#placeMsg');
+    msg.classList.remove('err');
+    if (!form.checkValidity()) {
+      const bad = form.querySelector(':invalid');
+      msg.textContent = bad.name === 'postcode' ? 'Postcode should be 5 digits.' : 'Please fill in: ' + bad.closest('label').firstChild.textContent.trim().toLowerCase() + '.';
+      msg.classList.add('err');
+      bad.focus();
+      return;
+    }
+    const f = new FormData(form);
+    const shippingInfo = Object.fromEntries(['name', 'phone', 'line1', 'line2', 'city', 'postcode', 'state', 'note'].map((k) => [k, String(f.get(k) || '').trim()]));
+    $('#placeBtn').disabled = true;
+    msg.textContent = 'Placing your order…';
+    try {
+      const items = api.cart.items().map((i) => ({ variantId: i.variantId, qty: i.qty }));
+      const order = await api.orders.place({ items, shipping: shippingInfo, payment_method: f.get('payment') });
+      const { note, ...address } = shippingInfo;
+      api.local.set('address', address);
+      api.cart.clear();
+      location.href = 'account.html?placed=' + encodeURIComponent(order.order_no) + '#orders';
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.classList.add('err');
+      $('#placeBtn').disabled = false;
+      // Stock may have changed; refresh the summary.
+      try { lines = api.cart.detail(await api.shop.products()); renderSummary(); } catch (x) { /* keep the message */ }
+    }
+  });
+
+  start();
+})();

@@ -1,45 +1,81 @@
 # MINOX Label — website
 
-Front-end only for now (HTML, CSS and plain JavaScript, no build step). To view it, open `index.html` in a browser, or run any static server:
+Plain HTML, CSS and JavaScript with no build step, hosted on GitHub Pages. The database, accounts and photo storage use **Supabase** (free tier), so there is no server to run.
 
-```bash
-npx serve .
-```
+| Page | What it does |
+|---|---|
+| `index.html` | The brand site and the shop: product window with sizes, bag |
+| `account.html` | Log in, sign up, reset password, **my orders with tracking**, my details |
+| `checkout.html` | Delivery address, payment method, order summary, place order |
+| `admin.html` | For the MINOX team: shirts, sizes, stock, photos, collections, orders, settings |
+
+## Try it before setting anything up
+
+Add `?demo` to the address, for example `https://yan0521-dot.github.io/minox-website/?demo`, or open `admin.html?demo`. In demo mode everything works, but it is saved **only in that browser**. Sign up with `minox.co.contact@gmail.com` to use the admin page, or with any other email to shop as a customer. To start over, go to Admin → Settings → Reset demo.
+
+Without `?demo` and before the database is connected, the site shows "coming soon", as before.
+
+## Database: one-time setup (about 10 minutes)
+
+1. Create a free account at [supabase.com](https://supabase.com) and click **New project**. Pick the Singapore region (closest to Malaysia) and save the database password somewhere safe.
+2. In the project, open **SQL Editor → New query**. Paste the whole of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. This creates the tables, the security rules, the photo storage and the checkout function.
+3. Open **Authentication → URL Configuration**:
+   - **Site URL:** `https://yan0521-dot.github.io/minox-website/`
+   - **Redirect URLs:** add `https://yan0521-dot.github.io/minox-website/**`
+4. Open **Project Settings → API**. Copy the **Project URL** and the **anon public** key into `js/config.js`:
+   ```js
+   backend: {
+     SUPABASE_URL: 'https://xxxx.supabase.co',
+     SUPABASE_ANON_KEY: 'eyJ…',
+     MODE: 'auto',
+   },
+   ```
+   Both values are meant to be public. The database rules decide what each visitor may do. **Never** put the `service_role` key in the website.
+5. Push to GitHub. Then, **straight away**, open `account.html` on the live site and sign up with **minox.co.contact@gmail.com**. Confirm the email from your inbox. That account is the admin. Leave "Confirm email" switched on in Supabase (Authentication → Providers → Email): it stops anyone else from claiming the admin email.
+6. Open `admin.html`, add your shirts and set them to **Live**. Then turn on **Settings → Shop is open**.
+
+To add more admins, use **Admin → Settings → Admin accounts**. The person signs up with that email and gets admin access.
+
+## How the shop works
+
+- **Shirts:** each colour is its own shirt, with its own photos, price and stock per size. Status **Draft** hides it, **Live** shows it, **Archived** hides it but keeps it for old orders.
+- **Checkout:** the browser only sends which sizes and how many. The database looks up the real price, checks stock, takes the stock and creates the order in one step (`place_order` in `schema.sql`). Someone can't change a price in their browser and pay less.
+- **Delivery price:** set in Admin → Settings. There's one price for Peninsular Malaysia, one for Sabah, Sarawak and Labuan, and an optional "free from RM…".
+- **Order statuses:** Waiting for payment → Paid → Packing → Shipped (add courier and tracking number) → Delivered. The customer sees each step, with a link to the courier's tracking page. Cancelling puts the stock back. A customer can cancel only while an order is unpaid.
+- **Security:** Row Level Security is on for every table. Customers can only read their own profile and orders, and only admins can change shirts, orders or settings. The rules are tested against a local Postgres database.
+
+## Payments (next step)
+
+FPX, Touch 'n Go eWallet, DuitNow QR and cards need a Malaysian payment gateway, such as **Billplz**, **ToyyibPay**, **iPay88**, **Razer** or **Stripe** (FPX and GrabPay). Opening a gateway account needs a registered business (SSM) and a bank account.
+
+**Until then:** orders come in as "Waiting for payment" and the customer is told you'll email a payment link (wording is `paymentNote` in `js/config.js`). Send it, and once paid click **Mark as paid** in the admin page.
+
+**Later:** add a Supabase Edge Function that creates the payment with the gateway and returns its payment page. The gateway's server-to-server callback then marks the order paid. Never trust the browser to say an order is paid. The gateway's secret key goes in Supabase secrets, never in this website.
 
 ## Folder layout
 
 ```
-index.html              the site (lookbook layout with doodles)
-css/site.css            styles for index.html
-js/site.js              renders index.html and handles buttons, dialogs and forms
-concept-a.html          the first design, kept as a backup (uses css/style.css + js/main.js)
-assets/img/             logo (SVG + PNG, white and black versions)
-assets/team/            put team photos here
-js/config.js            email, TikTok/Instagram links, SHOP_OPEN switch, API settings
-js/data/team.js         team names, roles, bios and photo paths
-js/data/content.js      NGO collaborators, news/vision, mission, products
-js/services/api.js      data layer: products, auth, cart, orders (mocked for now)
-js/ui/doodles.js        the hand-drawn doodle set (patterns + tee drawings)
+index.html  account.html  checkout.html  admin.html
+css/site.css            main styles (shared by every page)
+css/app.css             extra styles for account, checkout and admin
+js/config.js            email, social links, Supabase keys, sizes, payment methods, states
+js/data/team.js         team names, roles, bios and photos
+js/data/content.js      NGO collaborators, news/vision, mission, sample products
+js/services/api.js      data layer: Supabase, demo or offline (every page goes through it)
+js/services/demo.js     the demo backend (saved in the browser)
+js/vendor/supabase.js   Supabase client library (v2.121.0)
+js/ui/common.js         shared helpers (money, dates, order statuses, product pictures)
+js/ui/doodles.js        the hand-drawn doodle set
+js/site.js              index.html: sections, shop, bag
+js/pages/*.js           account, checkout and admin pages
+supabase/schema.sql     the database: tables, security rules, checkout function
+assets/img/             logo · assets/team/ team photos
+concept-a.html          first design, kept as a backup (uses js/legacy/ and js/main.js)
 ```
 
 ## Common edits
 
-- **Team panel:** the team isn't on the main page; it opens in a full-screen panel from the "Team" link in the menu and footer and the "Meet the team" buttons. Any element with a `data-team` attribute opens it, and a link to `index.html#team` opens it directly.
-- **Team photos:** put the image in `assets/team/` (portrait, about 4:5, e.g. 800×1000), then in `js/data/team.js` set `photo: 'assets/team/aathityan.jpg'`. Photos fill the 4:5 box automatically.
-- **Bios:** edit the `bio` text in `js/data/team.js`. The current bios are drafts based on each person's role.
-- **Collaborators section:** hidden for now. Once partnerships are confirmed, update the list in `js/data/content.js` (set each `status` to `'confirmed'`, remove any that said no), then set `SHOW_COLLABORATORS: true` in `js/config.js`. The section, its menu link and footer link all appear together.
-- **Email or social links:** `js/config.js`.
-
-## Adding the backend later
-
-The UI never fetches data directly; it always calls `MINOX.api` (in `js/services/api.js`). To go live:
-
-1. Build the API, for example Node.js (Express or NestJS) or Laravel, with a PostgreSQL or MySQL database. Main tables: users, products, product_variants (size, stock), carts, orders, order_items, payments.
-2. Endpoints expected by `api.js`:
-   - `GET /api/products`, `GET /api/products/:id`
-   - `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout` (use httpOnly session cookies)
-   - `POST /api/orders` → creates the order and payment, returns `{ orderId, paymentUrl }`
-3. Payments (FPX, Touch 'n Go eWallet, DuitNow, cards) go through a Malaysian payment gateway such as Billplz, ToyyibPay, iPay88, Razer Merchant Services or Stripe (FPX + GrabPay). The server creates the payment and redirects the shopper. Confirm orders only from the gateway's server-to-server callback, never from the browser.
-4. In `js/config.js`, set `api.USE_MOCK = false`, point `api.BASE_URL` to the server, and set `features.SHOP_OPEN = true`. The product cards then get working "Add to cart" buttons, the account dialog logs in for real, and the cart drawer shows its items with a Checkout button.
-
-If the site grows into many pages (product detail, checkout, order history), consider moving it to a framework like Next.js. The `data` and `services` split here carries over directly.
+- **Team panel:** opens from any element with `data-team`, or a link to `index.html#team`.
+- **Team photos:** put the image in `assets/team/` (portrait 4:5, e.g. 800×1000), then set `photo:` in `js/data/team.js`.
+- **Collaborators section:** hidden for now. Once partnerships are confirmed, update `js/data/content.js`, then set `SHOW_COLLABORATORS: true` in `js/config.js`.
+- **Email, social links, sizes, payment methods:** all in `js/config.js`.

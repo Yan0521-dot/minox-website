@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin — MINOX Label</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="assets/img/logo-white.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Permanent+Marker&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="app-page">
+
+<header class="app-top">
+  <a class="logo" href="index.html" aria-label="MINOX home"><img src="assets/img/logo-black.svg" alt="MINOX Label" width="78" height="26"></a>
+  <nav aria-label="Main">
+    <a href="index.html" target="_blank" rel="noopener">View shop ↗</a>
+    <a href="account.html">Account</a>
+    <a href="admin.html" aria-current="page">Admin</a>
+  </nav>
+</header>
+
+<main class="app" style="max-width: 1280px">
+  <p class="msg" id="loading">Loading…</p>
+  <div id="stop" hidden></div>
+
+  <div class="admin" id="adminApp" hidden>
+    <nav class="side" aria-label="Admin sections">
+      <button data-view="overview" aria-current="true">Overview</button>
+      <button data-view="products">Shirts</button>
+      <button data-view="collections">Collections</button>
+      <button data-view="orders">Orders <span class="count" id="ordersCount" hidden></span></button>
+      <button data-view="settings">Settings</button>
+    </nav>
+
+    <div>
+      <!-- Overview -->
+      <section data-pane="overview">
+        <h1>Overview</h1>
+        <p class="lead" id="hello"></p>
+        <div class="banner soft" id="shopState"></div>
+        <div class="stats" id="stats"></div>
+        <div class="split2">
+          <div class="panel"><h2>Needs attention</h2><div id="todo"></div></div>
+          <div class="panel"><h2>Low stock</h2><div id="lowStock"></div></div>
+        </div>
+      </section>
+
+      <!-- Shirts -->
+      <section data-pane="products" hidden>
+        <div class="spread"><h1>Shirts</h1><button class="btn btn-dark" id="newProduct">+ Add a shirt</button></div>
+        <p class="lead">Each colour is its own shirt, with its own photos and stock per size. Only <b>Live</b> shirts show in the shop.</p>
+        <div class="chips" id="productFilter">
+          <button class="chip" data-f="" aria-pressed="true">All</button>
+          <button class="chip" data-f="live" aria-pressed="false">Live</button>
+          <button class="chip" data-f="draft" aria-pressed="false">Draft</button>
+          <button class="chip" data-f="archived" aria-pressed="false">Archived</button>
+        </div>
+        <div class="table-wrap"><table class="list"><thead><tr><th></th><th>Shirt</th><th>Collection</th><th>Price</th><th>Stock</th><th>Status</th></tr></thead><tbody id="productRows"></tbody></table></div>
+      </section>
+
+      <!-- Collections -->
+      <section data-pane="collections" hidden>
+        <div class="spread"><h1>Collections</h1><button class="btn btn-dark" id="newCollection">+ Add a collection</button></div>
+        <p class="lead">Group shirts into drops or lines, like “Drop 001 — The Doodle” or “Essentials”.</p>
+        <div class="table-wrap"><table class="list"><thead><tr><th>Name</th><th>Shirts</th><th>Order</th><th></th></tr></thead><tbody id="collectionRows"></tbody></table></div>
+      </section>
+
+      <!-- Orders -->
+      <section data-pane="orders" hidden>
+        <div class="spread"><h1>Orders</h1><button class="btn btn-sm" id="refreshOrders">Refresh</button></div>
+        <div class="chips" id="orderFilter"></div>
+        <div class="table-wrap"><table class="list"><thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody id="orderRows"></tbody></table></div>
+      </section>
+
+      <!-- Settings -->
+      <section data-pane="settings" hidden>
+        <h1>Settings</h1>
+        <form class="form panel" id="settingsForm">
+          <h2>Shop</h2>
+          <label class="switch"><input type="checkbox" name="shop_open"> Shop is open</label>
+          <p class="small muted">When it is off, the site shows “Coming soon” and nobody can check out. Turn it on once your shirts are live.</p>
+          <div class="row3">
+            <label>Delivery — Peninsular (RM)<input name="shipping_west" type="number" min="0" step="0.01" required></label>
+            <label>Delivery — Sabah, Sarawak, Labuan (RM)<input name="shipping_east" type="number" min="0" step="0.01" required></label>
+            <label>Free delivery from (RM) <span class="hint">Empty = never</span><input name="free_over" type="number" min="0" step="0.01"></label>
+          </div>
+          <button class="pill pill-dark" type="submit">Save settings</button>
+          <p class="msg" id="settingsMsg" role="status"></p>
+        </form>
+        <div class="panel">
+          <h2>Admin accounts</h2>
+          <p class="small muted">People with these emails can use this page once they sign up and confirm their email.</p>
+          <div class="table-wrap mt"><table class="list"><tbody id="adminRows"></tbody></table></div>
+          <form class="form row mt" id="addAdminForm" style="align-items:end">
+            <label style="flex:1">Add an admin<input type="email" name="email" required placeholder="name@example.com"></label>
+            <button class="btn btn-dark" type="submit">Add</button>
+          </form>
+        </div>
+        <div class="panel" id="demoPanel" hidden>
+          <h2>Demo data</h2>
+          <p class="small muted">Demo mode keeps everything in this browser. Start again with the sample shirts:</p>
+          <button class="btn btn-danger mt" id="resetDemo" type="button">Reset demo</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<!-- Shirt editor -->
+<dialog class="big-dlg" id="productDlg" aria-labelledby="pTitle">
+  <form class="form" id="productForm" style="display:contents">
+    <div class="dlg-head"><h2 id="pTitle">Add a shirt</h2><button class="close" type="button" data-close aria-label="Close">×</button></div>
+    <div class="dlg-body form">
+      <div class="row2">
+        <label>Name<input name="name" required maxlength="80" placeholder="Doodle Tee"></label>
+        <label>Colour<input name="colour" maxlength="40" placeholder="Black"></label>
+      </div>
+      <div class="row3">
+        <label>Price (RM)<input name="price" type="number" min="0" step="0.01" required placeholder="69.00"></label>
+        <label>Old price (RM) <span class="hint">Optional, shows crossed out</span><input name="compare" type="number" min="0" step="0.01"></label>
+        <label>Collection<select name="collection_id" id="pCollection"></select></label>
+      </div>
+      <label>Description<textarea name="description" rows="3" maxlength="800" placeholder="Fabric, fit, print…"></textarea></label>
+
+      <fieldset>
+        <legend>Photos <span class="hint">The first one is the main photo</span></legend>
+        <div class="photos" id="pPhotos"></div>
+        <input type="file" id="pFile" accept="image/*" multiple hidden>
+      </fieldset>
+
+      <fieldset>
+        <legend>Sizes and stock</legend>
+        <div class="size-rows" id="pSizes"></div>
+        <div class="row" id="pQuickSizes"></div>
+      </fieldset>
+
+      <div class="row2">
+        <label>Status
+          <select name="status">
+            <option value="draft">Draft — hidden from the shop</option>
+            <option value="live">Live — shows in the shop</option>
+            <option value="archived">Archived — hidden, kept for old orders</option>
+          </select>
+        </label>
+        <label>Position <span class="hint">Lower shows first</span><input name="sort" type="number" step="1" value="0"></label>
+      </div>
+      <p class="msg" id="pMsg" role="status"></p>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-danger" type="button" id="pDelete">Delete</button>
+      <div class="row"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-dark" type="submit" id="pSave">Save shirt</button></div>
+    </div>
+  </form>
+</dialog>
+
+<!-- Collection editor -->
+<dialog class="modal" id="collectionDlg" aria-labelledby="cTitle">
+  <button class="close" type="button" data-close aria-label="Close">×</button>
+  <h3 id="cTitle">Collection</h3>
+  <form class="form" id="collectionForm">
+    <label>Name<input name="name" required maxlength="80" placeholder="Drop 002 — …"></label>
+    <label>Description <span class="hint">Optional</span><textarea name="description" rows="2" maxlength="300"></textarea></label>
+    <label>Position <span class="hint">Lower shows first</span><input name="sort" type="number" step="1" value="0"></label>
+    <button class="pill pill-dark" type="submit">Save collection</button>
+    <p class="msg" id="cMsg" role="status"></p>
+  </form>
+</dialog>
+
+<!-- Order detail -->
+<dialog class="big-dlg" id="orderDlg" aria-labelledby="oTitle">
+  <div class="dlg-head"><h2 id="oTitle">Order</h2><button class="close" type="button" data-close aria-label="Close">×</button></div>
+  <div class="dlg-body" id="oBody"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js"></script>
+<script src="js/data/content.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/services/demo.js"></script>
+<script src="js/services/api.js"></script>
+<script src="js/ui/doodles.js"></script>
+<script src="js/ui/common.js"></script>
+<script src="js/pages/admin.js"></script>
+</body>
+</html>

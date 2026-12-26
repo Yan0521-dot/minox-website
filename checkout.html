@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checkout — MINOX Label</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/img/logo-white.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Permanent+Marker&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="app-page">
+
+<header class="app-top">
+  <a class="logo" href="index.html" aria-label="MINOX home"><img src="assets/img/logo-black.svg" alt="MINOX Label" width="78" height="26"></a>
+  <nav aria-label="Main">
+    <a href="index.html#shop">Shop</a>
+    <a href="account.html">Account</a>
+  </nav>
+</header>
+
+<main class="app">
+  <h1>Checkout</h1>
+  <p class="msg" id="loading">Loading…</p>
+  <div id="stop" hidden></div>
+
+  <form class="checkout" id="checkoutForm" hidden novalidate>
+    <div>
+      <div class="panel form">
+        <h2>Delivery</h2>
+        <div class="row2">
+          <label>Full name<input name="name" autocomplete="name" required maxlength="80"></label>
+          <label>Phone<input name="phone" type="tel" autocomplete="tel" required maxlength="20" placeholder="012-345 6789"></label>
+        </div>
+        <label>Address<input name="line1" autocomplete="address-line1" required maxlength="120" placeholder="House no., street"></label>
+        <label>Address line 2 <span class="hint">Optional</span><input name="line2" autocomplete="address-line2" maxlength="120" placeholder="Unit, building, taman"></label>
+        <div class="row3">
+          <label>Postcode<input name="postcode" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required></label>
+          <label>City<input name="city" autocomplete="address-level2" required maxlength="60"></label>
+          <label>State<select name="state" autocomplete="address-level1" required id="stateSel"><option value="">Choose…</option></select></label>
+        </div>
+        <label>Note for us <span class="hint">Optional</span><textarea name="note" rows="2" maxlength="300"></textarea></label>
+      </div>
+
+      <div class="panel form">
+        <h2>Payment</h2>
+        <fieldset>
+          <legend class="sr-only">Payment method</legend>
+          <div class="pay-opts" id="payOpts"></div>
+        </fieldset>
+        <p class="small muted" id="payNote"></p>
+      </div>
+    </div>
+
+    <aside class="panel summary" aria-label="Order summary">
+      <h2>Your order</h2>
+      <div id="sumLines"></div>
+      <div class="totals mt">
+        <div><span>Subtotal</span><span id="sumSub"></span></div>
+        <div><span>Delivery</span><span id="sumShip"></span></div>
+        <div class="grand"><span>Total</span><span id="sumTotal"></span></div>
+      </div>
+      <button class="pill pill-dark mt" type="submit" id="placeBtn" style="width:100%">Place order</button>
+      <p class="msg mt" id="placeMsg" role="status"></p>
+      <p class="small muted mt">By placing the order you agree to pay the total shown. Prices and stock are checked again when you place it.</p>
+    </aside>
+  </form>
+</main>
+
+<footer class="app-foot">
+  <span>© MINOX Label · Malaysia</span>
+  <span>Need help? <a href="mailto:minox.co.contact@gmail.com">minox.co.contact@gmail.com</a></span>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js"></script>
+<script src="js/data/content.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/services/demo.js"></script>
+<script src="js/services/api.js"></script>
+<script src="js/ui/doodles.js"></script>
+<script src="js/ui/common.js"></script>
+<script src="js/pages/checkout.js"></script>
+</body>
+</html>

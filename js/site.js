@@ -13,7 +13,8 @@
     instagram: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6" class="dot"/></svg>',
   };
 
-  const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200); };
+  const { toast, money, pic, stockOf } = MINOX.ui;
+  MINOX.ui.demoBanner();
   async function copy(text, done) {
     try { await navigator.clipboard.writeText(text); done('Copied to clipboard.'); }
     catch (e) { done('Copy didn’t work here — the address is ' + cfg.contactEmail); }
@@ -73,27 +74,106 @@
   });
 
   /* --- Shop --------------------------------------------------------------- */
-  const toneOf = (c) => (c === 'Black' ? 'black' : c === 'Stone' ? 'stone' : 'white');
-  const money = (sen) => (sen == null ? 'Price TBA' : `${cfg.currency.symbol} ${(sen / 100).toFixed(2)}`);
-  api.products.list().then((items) => {
-    $('#grid').innerHTML = items.map((p) => `
+  // Products come from the database (admin page). Until something is live, the
+  // sample line-up from js/data/content.js shows as "coming soon".
+  let products = [];
+  let shopOpen = false;
+  const buyable = (p) => shopOpen && !p.sample;
+  const priceHtml = (p) => (p.compare_at_sen ? `<s>${money(p.compare_at_sen)}</s> ` : '') + money(p.price_sen);
+
+  function renderGrid() {
+    $('#grid').innerHTML = products.map((p) => {
+      const sold = buyable(p) && stockOf(p) === 0;
+      return `
       <article class="card">
-        <div class="card-img">${doodles.tee(toneOf(p.colour))}</div>
+        <button class="card-img" data-open="${esc(p.id)}" aria-label="View ${esc(p.name)}">${pic(p)}${sold ? '<span class="tag">Sold out</span>' : ''}</button>
         <div class="card-meta">
           <div>
-            <p class="up">${esc(p.name)} — ${esc(p.colour)}</p>
-            <p class="up muted">${cfg.features.SHOP_OPEN ? money(p.price) : 'Coming soon'} · ${p.sizes.map(esc).join(' ')}</p>
+            <p class="up">${esc(p.name)}${p.colour ? ' — ' + esc(p.colour) : ''}</p>
+            <p class="up muted">${buyable(p) ? priceHtml(p) : 'Coming soon'} · ${p.variants.map((v) => esc(v.size)).join(' ')}</p>
           </div>
-          <button class="plus add" data-id="${esc(p.id)}" aria-label="${cfg.features.SHOP_OPEN ? 'Add' : 'Notify me about'} ${esc(p.name)}">+</button>
+          <button class="plus" data-open="${esc(p.id)}" aria-label="${buyable(p) ? 'Choose a size for' : 'More about'} ${esc(p.name)}">+</button>
         </div>
-      </article>`).join('');
+      </article>`;
+    }).join('');
+  }
+
+  async function loadShop() {
+    try {
+      const [settings, live] = await Promise.all([api.shop.settings(), api.shop.products()]);
+      shopOpen = !!settings.shop_open;
+      products = live.length ? live : MINOX.ui.samples();
+    } catch (e) {
+      console.error(e);
+      products = MINOX.ui.samples();
+    }
+    if (shopOpen && products.some((p) => !p.sample)) {
+      $('#shopTitle').textContent = 'Shop the drop.';
+      $('#shopNote').textContent = 'Pick your size and check out in a minute. We deliver across Malaysia, and you can track every order from your account.';
+      $('#payLead').textContent = 'Pay with';
+    }
+    renderGrid();
+    renderCart();
+  }
+
+  // Product window: photo, details and size picker.
+  const pdDlg = $('#productDlg');
+  function openProduct(id) {
+    const p = products.find((x) => x.id === id);
+    if (!p) return;
+    const can = buyable(p);
+    $('#pdBody').innerHTML = `
+      <div class="pd-img">${pic(p)}</div>
+      <div class="pd-info">
+        <p class="tiny muted">${esc((p.collection && p.collection.name) || 'MINOX')}</p>
+        <h3 id="pdName">${esc(p.name)}</h3>
+        ${p.colour ? `<p class="small">Colour: <b>${esc(p.colour)}</b></p>` : ''}
+        <p class="pd-price">${can ? priceHtml(p) : 'Coming soon'}</p>
+        ${p.description ? `<p class="small pd-desc">${esc(p.description)}</p>` : ''}
+        ${can ? `
+          <p class="tiny">Size</p>
+          <div class="sizes" role="radiogroup" aria-label="Size">
+            ${p.variants.map((v) => `<button type="button" class="size" role="radio" aria-checked="false" data-variant="${esc(v.id)}" ${v.stock > 0 ? '' : 'disabled'}>${esc(v.size)}</button>`).join('')}
+          </div>
+          <p class="small muted" id="pdStock" role="status">${stockOf(p) ? 'Choose your size.' : 'Sold out for now — follow us for a restock.'}</p>
+          <button class="pill pill-dark" id="pdAdd" type="button" disabled>Add to bag</button>`
+        : `<p class="small muted">Launching soon. Follow us to hear the moment it drops.</p><div class="social-row">${socialBtns}</div>`}
+      </div>`;
+    pdDlg.dataset.product = p.id;
+    openDlg(pdDlg);
+  }
+  document.addEventListener('click', (e) => {
+    const o = e.target.closest('[data-open]');
+    if (o) openProduct(o.dataset.open);
+  });
+  $('#pdBody').addEventListener('click', (e) => {
+    const p = products.find((x) => x.id === pdDlg.dataset.product);
+    const size = e.target.closest('.size');
+    if (size) {
+      $$('.size', pdDlg).forEach((b) => b.setAttribute('aria-checked', b === size));
+      const v = p.variants.find((x) => x.id === size.dataset.variant);
+      $('#pdStock').textContent = v.stock <= 3 ? `Only ${v.stock} left in ${v.size}.` : `${v.size} is in stock.`;
+      $('#pdAdd').disabled = false;
+      $('#pdAdd').dataset.variant = v.id;
+      return;
+    }
+    if (e.target.id === 'pdAdd') {
+      const v = p.variants.find((x) => x.id === e.target.dataset.variant);
+      const inBag = (api.cart.items().find((i) => i.variantId === v.id) || { qty: 0 }).qty;
+      if (inBag >= v.stock) { $('#pdStock').textContent = `You already have all ${v.stock} in your bag.`; return; }
+      api.cart.add(p.id, v.id, 1);
+      pdDlg.close();
+      toast(`${p.name} (${v.size}) added to your bag.`);
+      renderCart();
+      openDlg(cartDlg);
+    }
   });
 
   const socialBtns = `
     <a class="social" href="${cfg.socials.tiktok}" target="_blank" rel="noopener">${icons.tiktok}<span>TikTok<small>@${cfg.brand.handle}</small></span></a>
     <a class="social" href="${cfg.socials.instagram}" target="_blank" rel="noopener">${icons.instagram}<span>Instagram<small>@${cfg.brand.handle}</small></span></a>`;
   $('#shopSocials').innerHTML = socialBtns;
-  $('#payList').textContent = cfg.paymentMethods.join(', ');
+  $('#payList').textContent = cfg.paymentMethods.map((m) => m.label).join(', ');
 
   /* --- News --------------------------------------------------------------- */
   $('#journey').innerHTML = MINOX.journey.map((j) => `<li><span class="up">${esc(j.when)}</span><p>${esc(j.what)}</p></li>`).join('');
@@ -195,66 +275,59 @@
   });
   if (location.hash === '#team') openDlg(teamDlg);
 
-  const accDlg = $('#accountDlg');
-  function showTab(name) {
-    $$('.tab', accDlg).forEach((t) => { const on = t.dataset.tab === name; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
-    $$('[data-pane]', accDlg).forEach((p) => (p.hidden = p.dataset.pane !== name));
-    $('#accMsg').textContent = cfg.features.SHOP_OPEN ? '' : 'Accounts open together with the shop. Follow @minox.label for the launch date.';
-  }
-  function renderAccount() {
-    const user = api.auth.current();
-    $('#signedIn').hidden = !user;
-    $('.tabs', accDlg).hidden = !!user;
-    if (user) { $$('[data-pane]', accDlg).forEach((p) => (p.hidden = true)); $('#userEmail').textContent = user.email; }
-    else showTab($('.tab.on', accDlg).dataset.tab);
-  }
-  $$('.tab', accDlg).forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
-  $('#accountBtn').addEventListener('click', () => { renderAccount(); openDlg(accDlg); });
-  const authResult = (res) => {
-    if (res.ok) { toast('Welcome to MINOX.'); renderAccount(); }
-    else $('#accMsg').textContent = res.reason === 'coming_soon'
-      ? 'Not open yet — accounts launch with the shop. Follow @minox.label to hear first.'
-      : 'Something went wrong. Please try again.';
-  };
-  $('#loginForm').addEventListener('submit', async (e) => { e.preventDefault(); const f = new FormData(e.target); authResult(await api.auth.login(f.get('email'), f.get('password'))); });
-  $('#signupForm').addEventListener('submit', async (e) => { e.preventDefault(); const f = new FormData(e.target); authResult(await api.auth.signup(f.get('name'), f.get('email'), f.get('password'))); });
-  $('#logoutBtn').addEventListener('click', async () => { await api.auth.logout(); toast('Logged out.'); renderAccount(); });
-
+  /* --- Bag ------------------------------------------------------------------ */
   const cartDlg = $('#cartDlg');
   function renderCart() {
-    const items = api.cart.items(), n = api.cart.count();
-    $('#cartCount').textContent = n;
-    if (!items.length) {
+    $('#cartCount').textContent = api.cart.count();
+    const lines = api.cart.detail(products.filter((p) => !p.sample));
+    if (!lines.length || !shopOpen) {
       $('#cartBody').innerHTML = `
         <div class="empty">
           <svg viewBox="0 0 60 60"><path d="${doodles.paths[1]}"/></svg>
-          <p><b>${cfg.features.SHOP_OPEN ? 'Your bag is empty.' : 'The shop opens soon.'}</b></p>
-          <p class="small muted">${cfg.features.SHOP_OPEN ? 'Find something you like in the shop.' : 'Drop 001 is on its way. Follow us so you don’t miss it.'}</p>
-          <div class="social-row">${socialBtns}</div>
+          <p><b>${shopOpen ? 'Your bag is empty.' : 'The shop opens soon.'}</b></p>
+          <p class="small muted">${shopOpen ? 'Find something you like in the shop.' : 'Drop 001 is on its way. Follow us so you don’t miss it.'}</p>
+          ${shopOpen ? '<a class="pill pill-dark" href="#shop" data-close>Go to the shop</a>' : `<div class="social-row">${socialBtns}</div>`}
         </div>`;
       return;
     }
-    $('#cartBody').innerHTML = items.map((i) => {
-      const p = MINOX.products.find((x) => x.id === i.productId) || { name: i.productId };
-      return `<div class="line"><b>${esc(p.name)}</b><span class="small">Size ${esc(i.size)} · Qty ${i.qty}</span>
-        <button class="link" data-remove="${esc(i.productId)}" data-size="${esc(i.size)}">Remove</button></div>`;
-    }).join('') + `<button class="pill pill-dark" id="checkoutBtn">Checkout</button>`;
+    const sub = lines.filter((l) => l.ok).reduce((t, l) => t + l.product.price_sen * l.qty, 0);
+    $('#cartBody').innerHTML = lines.map((l) => (l.ok ? `
+      <div class="bag-line">
+        <div class="bag-pic">${pic(l.product)}</div>
+        <div>
+          <b>${esc(l.product.name)}</b>
+          <p class="small muted">${esc(l.product.colour || '')}${l.product.colour ? ' · ' : ''}Size ${esc(l.variant.size)}</p>
+          <div class="qty">
+            <button type="button" data-qty="${esc(l.variantId)}" data-d="-1" aria-label="One less" ${l.qty <= 1 ? 'disabled' : ''}>−</button>
+            <span>${l.qty}</span>
+            <button type="button" data-qty="${esc(l.variantId)}" data-d="1" aria-label="One more" ${l.qty >= l.variant.stock ? 'disabled' : ''}>+</button>
+          </div>
+          ${l.qty > l.variant.stock ? `<p class="small warn">Only ${l.variant.stock} left — lower the quantity.</p>` : ''}
+        </div>
+        <div class="bag-end"><b>${money(l.product.price_sen * l.qty)}</b><button class="link" data-remove="${esc(l.variantId)}">Remove</button></div>
+      </div>` : `
+      <div class="bag-line gone"><div></div><div><b>No longer available</b><p class="small muted">This item was taken out of the shop.</p></div>
+        <div class="bag-end"><button class="link" data-remove="${esc(l.variantId)}">Remove</button></div></div>`)).join('') + `
+      <div class="bag-total"><span>Subtotal</span><b>${money(sub)}</b></div>
+      <p class="small muted">Delivery is worked out at checkout.</p>
+      <a class="pill pill-dark" href="checkout.html">Checkout</a>`;
   }
   $('#cartBtn').addEventListener('click', () => { renderCart(); openDlg(cartDlg); });
   $('#cartBody').addEventListener('click', (e) => {
     const rm = e.target.closest('[data-remove]');
-    if (rm) { api.cart.remove(rm.dataset.remove, rm.dataset.size); renderCart(); }
+    if (rm) { api.cart.remove(rm.dataset.remove); renderCart(); }
+    const q = e.target.closest('[data-qty]');
+    if (q) {
+      const item = api.cart.items().find((i) => i.variantId === q.dataset.qty);
+      if (item) { api.cart.setQty(item.variantId, item.qty + Number(q.dataset.d)); renderCart(); }
+    }
   });
-  $('#grid').addEventListener('click', (e) => {
-    const b = e.target.closest('.add');
-    if (!b) return;
-    const p = MINOX.products.find((x) => x.id === b.dataset.id);
-    const res = api.cart.add(p.id, p.sizes[Math.floor(p.sizes.length / 2)]);
-    if (res.ok) { renderCart(); toast(p.name + ' added to your bag.'); }
-    else toast('The shop opens soon — follow @minox.label to hear first.');
-  });
-  document.addEventListener('click', (e) => {
-    if (e.target.closest('[data-soon]')) { e.preventDefault(); toast('Available once the store opens.'); }
-  });
-  renderCart();
+  api.cart.onChange(() => renderCart());
+
+  // The account icon gets a dot when signed in.
+  api.auth.user().then((u) => {
+    if (u) { $('#accountBtn').classList.add('signed'); $('#accountBtn').setAttribute('aria-label', 'My account'); }
+  }).catch(() => {});
+
+  loadShop();
 })();
