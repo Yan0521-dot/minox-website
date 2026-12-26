@@ -176,6 +176,8 @@
   $('#payList').textContent = cfg.paymentMethods.map((m) => m.label).join(', ');
 
   /* --- News --------------------------------------------------------------- */
+  const now = MINOX.journey[MINOX.journey.length - 1];
+  $('#newsNow').textContent = now.what;
   $('#journey').innerHTML = MINOX.journey.map((j) => `<li><span class="up">${esc(j.when)}</span><p>${esc(j.what)}</p></li>`).join('');
   $('#roadmap').innerHTML = MINOX.roadmap.map((r, i) => `
     <div class="phase">
@@ -274,6 +276,17 @@
     $('.sheet-body', teamDlg).scrollTop = 0;
   });
   if (location.hash === '#team') openDlg(teamDlg);
+
+  // News panel: journey, five-year vision, roadmap. Every element with data-news opens it.
+  const newsDlg = $('#newsDlg');
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-news]')) return;
+    e.preventDefault();
+    links.classList.remove('open'); nav.classList.remove('menu'); burger.setAttribute('aria-expanded', false);
+    openDlg(newsDlg);
+    $('.sheet-body', newsDlg).scrollTop = 0;
+  });
+  if (location.hash === '#news') openDlg(newsDlg);
 
   /* --- Bag ------------------------------------------------------------------ */
   const cartDlg = $('#cartDlg');

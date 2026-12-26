@@ -425,3 +425,12 @@ button.card-img { position: relative; width: 100%; border: 0; cursor: pointer; o
   .pd-info { padding: 24px 20px 24px; }
   .product-dlg { max-height: calc(100% - 32px); overflow: auto; }
 }
+
+/* --- News teaser + panel ---------------------------------------------------- */
+.news-teaser .grid-head { margin-bottom: 36px; }
+.teaser { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 40px; padding-top: 28px; border-top: 1px solid var(--line); }
+.teaser-now { display: grid; gap: 6px; max-width: 60ch; font: 700 clamp(18px, 2vw, 22px)/1.35 var(--head); }
+.teaser-now .tiny { color: var(--mute); font-family: 'Archivo', system-ui, sans-serif; }
+.teaser .pill { flex: none; }
+.sheet-body.news { padding-top: 56px; background: var(--paper); }
+@media (max-width: 600px) { .teaser .pill { width: 100%; } .sheet-body.news { padding: 40px 16px 64px; } }

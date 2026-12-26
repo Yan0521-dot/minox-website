@@ -24,7 +24,7 @@
     <a href="#drop">Drop 001</a>
     <a href="#about">About</a>
     <a href="#shop">Shop</a>
-    <a href="#news">News</a>
+    <a href="#news" data-news>News</a>
     <a href="#team" data-team>Team</a>
     <a href="#collab" data-collab hidden>Collab</a>
   </nav>
@@ -159,32 +159,18 @@
   </section>
 
   <!-- ============ NEWS ============ -->
-  <section class="frame frame-white news" id="news">
+  <section class="frame frame-white news news-teaser" id="news">
     <div class="grid-head">
       <div>
         <p class="tiny">News · Dec 2026</p>
         <h2>What's next for MINOX.</h2>
       </div>
-      <p class="head-note">Our first launch taught us a lot. Here's where we've been, and the vision we're building towards over the next five years.</p>
+      <p class="head-note">Our first launch taught us a lot. Read where we've been, what we're doing now, and the vision we're building towards over the next five years.</p>
     </div>
-
-    <div class="story">
-      <div>
-        <p class="tiny label">The journey so far</p>
-        <ol class="journey" id="journey"></ol>
-      </div>
-      <div class="five">
-        <p class="tiny">Five-year vision</p>
-        <p class="five-q">MINOX becomes an established Malaysian fashion brand with a strong identity, loyal customers, original collections, sustainable operations and a meaningful presence in the community.</p>
-        <p class="muted-l">We want to be known for three things: <b>original designs</b>, <b>quality and comfort</b>, and <b>meaningful collections</b>.</p>
-      </div>
+    <div class="teaser">
+      <p class="teaser-now"><span class="tiny">Right now</span><span id="newsNow"></span></p>
+      <button class="pill pill-dark" type="button" data-news>Read the full story →</button>
     </div>
-
-    <p class="tiny label gap">The road ahead</p>
-    <div class="roadmap" id="roadmap"></div>
-
-    <p class="tiny label gap">Where you'll find us</p>
-    <ol class="steps" id="channels"></ol>
   </section>
 
   <!-- ============ COLLAB ============
@@ -258,12 +244,47 @@
   <div class="foot-cols">
     <div><p class="tiny">Follow</p><a id="fTiktok" target="_blank" rel="noopener">TikTok</a><a id="fInsta" target="_blank" rel="noopener">Instagram</a></div>
     <div><p class="tiny">Customer</p><a href="#shop">Shop</a><a href="account.html">My account</a><a href="account.html#orders">Track order</a></div>
-    <div><p class="tiny">Company</p><a href="#about">About</a><a href="#news">News</a><a href="#team" data-team>Team</a><a href="#collab" data-collab hidden>Collab</a></div>
+    <div><p class="tiny">Company</p><a href="#about">About</a><a href="#news" data-news>News</a><a href="#team" data-team>Team</a><a href="#collab" data-collab hidden>Collab</a></div>
     <div class="right"><p class="tiny">Malaysia</p><span class="small">Minimal. Original. Quality. Accessible. Purpose.</span><span class="small">© <span id="year"></span> MINOX Label</span></div>
   </div>
 
   <img class="wordmark" src="assets/img/logo-black.svg" alt="" aria-hidden="true">
 </footer>
+
+<!-- ============ NEWS PANEL (opens from "News" buttons) ============ -->
+<dialog class="sheet" id="newsDlg" aria-labelledby="newsTitle">
+  <div class="sheet-head">
+    <img src="assets/img/logo-black.svg" alt="" width="90" height="30">
+    <button class="close" data-close aria-label="Close news panel">×</button>
+  </div>
+  <div class="sheet-body news">
+    <div class="grid-head">
+      <div>
+        <p class="tiny">News · Dec 2026</p>
+        <h2 id="newsTitle">What's next for MINOX.</h2>
+      </div>
+      <p class="head-note">Our first launch taught us a lot. Here's where we've been, and the vision we're building towards over the next five years.</p>
+    </div>
+
+    <div class="story">
+      <div>
+        <p class="tiny label">The journey so far</p>
+        <ol class="journey" id="journey"></ol>
+      </div>
+      <div class="five">
+        <p class="tiny">Five-year vision</p>
+        <p class="five-q">MINOX becomes an established Malaysian fashion brand with a strong identity, loyal customers, original collections, sustainable operations and a meaningful presence in the community.</p>
+        <p class="muted-l">We want to be known for three things: <b>original designs</b>, <b>quality and comfort</b>, and <b>meaningful collections</b>.</p>
+      </div>
+    </div>
+
+    <p class="tiny label gap">The road ahead</p>
+    <div class="roadmap" id="roadmap"></div>
+
+    <p class="tiny label gap">Where you'll find us</p>
+    <ol class="steps" id="channels"></ol>
+  </div>
+</dialog>
 
 <!-- ============ TEAM PANEL (opens from "Team" buttons) ============ -->
 <dialog class="sheet" id="teamDlg" aria-labelledby="teamTitle">
