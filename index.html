@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MINOX Label</title>
+  <meta name="claude:search" content="Website for MINOX, a Malaysian minimalist clothing label: full-bleed campaign panels, a doodle tee spotlight and blurred sneak peek, a coming-soon shop, brand story, mission and philosophy, the team with bios and photo slots, the brand's next vision and roadmap, and planned NGO collaborations with a contact form. Black and white streetwear lookbook with hand-drawn doodles and a giant wordmark footer.">
+  <meta name="description" content="MINOX is a Malaysian clothing label built on minimal, original design — with collections that give back. Drop 001, the Doodle collection, is coming soon.">
+  <meta name="theme-color" content="#0b0b0b">
+  <link rel="icon" href="assets/img/logo-white.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Permanent+Marker&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+
+<a class="skip" href="#top">Skip to content</a>
+
+<div class="bar" aria-hidden="true"><div class="bar-in" id="barTicker"></div></div>
+
+<header class="nav" id="nav">
+  <nav class="nav-l" id="navLinks" aria-label="Main">
+    <a href="#drop">Drop 001</a>
+    <a href="#about">About</a>
+    <a href="#shop">Shop</a>
+    <a href="#news">News</a>
+    <a href="#team" data-team>Team</a>
+    <a href="#collab" data-collab hidden>Collab</a>
+  </nav>
+  <a class="logo" href="#drop" aria-label="MINOX home"><img src="assets/img/logo-white.svg" alt="MINOX Label" width="120" height="40"></a>
+  <div class="nav-r">
+    <span class="loc">Malaysia | MYR RM</span>
+    <button class="ic" id="accountBtn" aria-label="Account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
+    <button class="ic" id="cartBtn" aria-label="Cart"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><b id="cartCount">0</b></button>
+    <button class="ic burger" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="navLinks"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></svg></button>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ============ HERO: campaign frame ============ -->
+  <section class="frame frame-black doodled" id="drop">
+    <div class="frame-art" id="heroArt"></div>
+    <div class="frame-copy">
+      <p class="tiny">Malaysian clothing label · Est. 2026</p>
+      <h1>Drawn in the margins.</h1>
+      <p class="lede">Drop 001, the Doodle collection. Minimal tees, loud margins. Clothing that feels as good as it looks — at prices you don't have to think twice about.</p>
+    </div>
+    <a class="shop-bar" href="#peek"><span>→</span> Sneak peek</a>
+    <span class="frame-tag">Coming soon</span>
+  </section>
+
+  <!-- ============ SPOTLIGHT ============ -->
+  <section class="spot" id="spot">
+    <h2 class="hl"><span>The Doodle Tee</span></h2>
+    <p class="sub">Minimal tee. Loud margins. Wear the sketchbook.</p>
+    <div class="spot-stage">
+      <button class="dot-arrow" id="prev" aria-label="Previous colourway"><svg viewBox="0 0 60 60"><path d="M48 30H12M26 16 12 30l14 14"/></svg></button>
+      <div class="spot-track" id="spotTrack" tabindex="0" aria-label="Doodle tee colourways"></div>
+      <button class="dot-arrow" id="next" aria-label="Next colourway"><svg viewBox="0 0 60 60"><path d="M12 30h36M34 16l14 14-14 14"/></svg></button>
+    </div>
+    <p class="tone-name" id="toneName">White / Black ink</p>
+    <div class="pills">
+      <a class="pill pill-dark" href="#shop">Notify me</a>
+      <a class="pill" href="#about">Learn more</a>
+    </div>
+  </section>
+
+  <div class="marquee" aria-hidden="true"><div class="marquee-in" id="marquee"></div></div>
+
+  <!-- ============ ABOUT ============ -->
+  <section class="sec" id="about">
+    <div class="sec-head">
+      <div>
+        <p class="tiny">About MINOX</p>
+        <h2>Two ideas, one name.</h2>
+      </div>
+      <div class="cols2">
+        <p>MINOX is a Malaysian clothing brand established in 2026. The name comes from two concepts — <b>Minimal</b> and <b>Oxidize</b>.</p>
+        <p>We explore the space between minimalism, originality and timeless design, drawing on 20th-century aesthetics to make contemporary, original apparel. And beyond fashion, selected collections support communities in need through charitable collaborations.</p>
+        <p><button class="pill pill-dark pill-sm" type="button" data-team>Meet the team →</button></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="frame frame-white split">
+    <div class="half">
+      <span class="giant">MIN</span>
+      <p class="tiny">Minimal</p>
+      <p>Simplicity, clean aesthetics and purposeful design.</p>
+    </div>
+    <div class="half inv doodled">
+      <span class="giant">OX</span>
+      <p class="tiny">Oxidize</p>
+      <p>Transformation, character, texture and evolution.</p>
+    </div>
+    <button class="shop-bar light" type="button" data-team><span>→</span> Meet the team</button>
+  </section>
+
+  <section class="sec">
+    <p class="tiny">Our vision</p>
+    <p class="big-q">To become a recognised Malaysian clothing brand that inspires creativity, delivers quality apparel and creates meaningful contributions to society through fashion.</p>
+    <div class="two">
+      <div>
+        <p class="tiny label">Our mission</p>
+        <ul class="rows" id="mission"></ul>
+      </div>
+      <div>
+        <p class="tiny label">Our philosophy</p>
+        <ul class="philo" id="philo"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SNEAK PEEK ============ -->
+  <section class="frame frame-black doodled peek-frame" id="peek">
+    <div class="peek-grid">
+      <div class="peek-copy">
+        <p class="tiny">Sneak peek · Drop 001</p>
+        <h2>The Doodle collection.</h2>
+        <p>Our first proper collection is still on the drawing board — literally. Loose, hand-drawn doodles on clean, minimal tees: stars, squiggles, little suns and scribbles that feel like the margins of a sketchbook.</p>
+        <p class="muted">Move your cursor (or finger) over the tee to peek through the blur. Final artwork may change.</p>
+        <dl class="specs">
+          <div><dt>Line</dt><dd>MINOX Signature</dd></div>
+          <div><dt>Fit</dt><dd>Unisex, regular &amp; oversized</dd></div>
+          <div><dt>Status</dt><dd>Mock-up in progress</dd></div>
+          <div><dt>Impact</dt><dd>Planned with an NGO partner</dd></div>
+        </dl>
+      </div>
+      <div class="peek" id="peekLens" tabindex="0" aria-label="Doodle tee preview, blurred. Move pointer or use arrow keys to reveal.">
+        <div class="peek-layer blur" id="peekBlur"></div>
+        <div class="peek-layer clear" id="peekClear"></div>
+        <span class="peek-hint">peek</span>
+      </div>
+    </div>
+    <a class="shop-bar" href="#shop"><span>→</span> Get notified</a>
+  </section>
+
+  <!-- ============ SHOP ============ -->
+  <section class="sec" id="shop">
+    <div class="grid-head">
+      <div>
+        <p class="tiny">Shop</p>
+        <h2>Coming soon.</h2>
+      </div>
+      <p class="head-note">The MINOX store is being stitched together. Launch dates, sizing and early access go out on our socials first.</p>
+    </div>
+    <div class="grid" id="grid"></div>
+
+    <div class="stay">
+      <div>
+        <h3>Stay updated</h3>
+        <p>Drop announcements, behind-the-scenes and first looks.</p>
+      </div>
+      <div class="social-row" id="shopSocials"></div>
+    </div>
+    <p class="tiny muted pay">Checkout will support <span id="payList"></span></p>
+  </section>
+
+  <!-- ============ NEWS ============ -->
+  <section class="frame frame-white news" id="news">
+    <div class="grid-head">
+      <div>
+        <p class="tiny">News · Dec 2026</p>
+        <h2>What's next for MINOX.</h2>
+      </div>
+      <p class="head-note">Our first launch taught us a lot. Here's where we've been, and the vision we're building towards over the next five years.</p>
+    </div>
+
+    <div class="story">
+      <div>
+        <p class="tiny label">The journey so far</p>
+        <ol class="journey" id="journey"></ol>
+      </div>
+      <div class="five">
+        <p class="tiny">Five-year vision</p>
+        <p class="five-q">MINOX becomes an established Malaysian fashion brand with a strong identity, loyal customers, original collections, sustainable operations and a meaningful presence in the community.</p>
+        <p class="muted-l">We want to be known for three things: <b>original designs</b>, <b>quality and comfort</b>, and <b>meaningful collections</b>.</p>
+      </div>
+    </div>
+
+    <p class="tiny label gap">The road ahead</p>
+    <div class="roadmap" id="roadmap"></div>
+
+    <p class="tiny label gap">Where you'll find us</p>
+    <ol class="steps" id="channels"></ol>
+  </section>
+
+  <!-- ============ COLLAB ============
+       Hidden until partnerships are confirmed.
+       Turn on with features.SHOW_COLLABORATORS in js/config.js. -->
+  <section class="frame frame-black doodled collab" id="collab" data-collab hidden>
+    <div class="grid-head">
+      <div>
+        <p class="tiny">Collaborators</p>
+        <h2>Clothing that gives back.</h2>
+      </div>
+      <p class="head-note">Our first collection is planned as an impact collection with an NGO partner. Each collaboration has a clear cause, an agreed contribution per piece sold, written terms and transparent reporting of every ringgit contributed.</p>
+    </div>
+
+    <p class="tiny label">Organisations we've reached out to</p>
+    <ul class="ngo-list" id="ngoList"></ul>
+    <p class="tiny muted fine">A partnership is confirmed only once we announce it together.</p>
+
+    <p class="tiny label gap">Causes we want to stand behind</p>
+    <div class="areas" id="areas"></div>
+
+    <div class="contact" id="contact">
+      <div>
+        <h3>Let's make something together.</h3>
+        <p>NGOs, artists, creators, brands and boutiques — if you'd like to collaborate or have a proposal, email us.</p>
+        <p class="email-line">
+          <a href="#" id="mailLink" class="email"></a>
+          <button class="pill pill-sm" id="copyEmail" type="button">Copy email</button>
+        </p>
+        <p class="small muted" id="copyMsg" role="status"></p>
+      </div>
+      <form class="form" id="collabForm" novalidate>
+        <div class="row2">
+          <label>Your name<input name="name" autocomplete="name" required></label>
+          <label>Organisation<input name="org" autocomplete="organization"></label>
+        </div>
+        <label>I'm reaching out about
+          <select name="type">
+            <option>NGO collaboration</option>
+            <option>Artist / creator collaboration</option>
+            <option>Brand or retail partnership</option>
+            <option>Press &amp; media</option>
+            <option>Something else</option>
+          </select>
+        </label>
+        <label>Message<textarea name="message" rows="5" required placeholder="Tell us about your idea…"></textarea></label>
+        <button class="pill pill-dark" type="submit">Write the email</button>
+        <div class="draft" id="draft" hidden>
+          <p class="small">Your email is ready. If your email app didn't open, copy the message and send it to <b class="emailText"></b>.</p>
+          <pre id="draftText"></pre>
+          <div class="pill-row">
+            <a class="pill pill-dark pill-sm" id="draftOpen" href="#">Open in email app</a>
+            <button class="pill pill-sm" type="button" id="draftCopy">Copy message</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </section>
+
+</main>
+
+<!-- ============ FOOTER ============ -->
+<footer class="foot">
+  <form class="signup" id="signup">
+    <label for="mail">Collab or proposal?</label>
+    <input id="mail" readonly aria-label="Contact email">
+    <button type="submit">Copy email →</button>
+  </form>
+  <p class="tiny muted" id="copyNote" role="status"></p>
+
+  <div class="foot-cols">
+    <div><p class="tiny">Follow</p><a id="fTiktok" target="_blank" rel="noopener">TikTok</a><a id="fInsta" target="_blank" rel="noopener">Instagram</a></div>
+    <div><p class="tiny">Customer</p><a href="#shop">Shop (soon)</a><a href="#" data-soon>Track order</a><a href="#" data-soon>Returns</a></div>
+    <div><p class="tiny">Company</p><a href="#about">About</a><a href="#news">News</a><a href="#team" data-team>Team</a><a href="#collab" data-collab hidden>Collab</a></div>
+    <div class="right"><p class="tiny">Malaysia</p><span class="small">Minimal. Original. Quality. Accessible. Purpose.</span><span class="small">© <span id="year"></span> MINOX Label</span></div>
+  </div>
+
+  <img class="wordmark" src="assets/img/logo-black.svg" alt="" aria-hidden="true">
+</footer>
+
+<!-- ============ TEAM PANEL (opens from "Team" buttons) ============ -->
+<dialog class="sheet" id="teamDlg" aria-labelledby="teamTitle">
+  <div class="sheet-head">
+    <img src="assets/img/logo-black.svg" alt="" width="90" height="30">
+    <button class="close" data-close aria-label="Close team panel">×</button>
+  </div>
+  <div class="sheet-body">
+    <div class="grid-head">
+      <div>
+        <p class="tiny">The team</p>
+        <h2 id="teamTitle">The people behind MINOX.</h2>
+      </div>
+      <p class="head-note" id="teamNote"></p>
+    </div>
+    <div class="team" id="teamGrid"></div>
+  </div>
+</dialog>
+
+<!-- ============ ACCOUNT DIALOG ============ -->
+<dialog class="modal" id="accountDlg" aria-labelledby="accTitle">
+  <button class="close" data-close aria-label="Close">×</button>
+  <h3 id="accTitle">Your MINOX account</h3>
+  <div class="tabs" role="tablist">
+    <button role="tab" class="tab on" data-tab="login" aria-selected="true">Log in</button>
+    <button role="tab" class="tab" data-tab="signup" aria-selected="false">Sign up</button>
+  </div>
+  <form class="form" id="loginForm" data-pane="login">
+    <label>Email<input type="email" name="email" autocomplete="email" required></label>
+    <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="pill pill-dark" type="submit">Log in</button>
+  </form>
+  <form class="form" id="signupForm" data-pane="signup" hidden>
+    <label>Full name<input name="name" autocomplete="name" required></label>
+    <label>Email<input type="email" name="email" autocomplete="email" required></label>
+    <label>Password<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+    <button class="pill pill-dark" type="submit">Create account</button>
+  </form>
+  <div class="signed" id="signedIn" hidden>
+    <p>Signed in as <b id="userEmail"></b></p>
+    <button class="pill pill-dark" id="logoutBtn" type="button">Log out</button>
+  </div>
+  <p class="note" id="accMsg" role="status"></p>
+</dialog>
+
+<!-- ============ CART DRAWER ============ -->
+<dialog class="drawer" id="cartDlg" aria-labelledby="cartTitle">
+  <div class="drawer-head">
+    <h3 id="cartTitle">Your bag</h3>
+    <button class="close" data-close aria-label="Close">×</button>
+  </div>
+  <div class="drawer-body" id="cartBody"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js"></script>
+<script src="js/data/team.js"></script>
+<script src="js/data/content.js"></script>
+<script src="js/services/api.js"></script>
+<script src="js/ui/doodles.js"></script>
+<script src="js/site.js"></script>
+</body>
+</html>
