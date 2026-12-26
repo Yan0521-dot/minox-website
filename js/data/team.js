@@ -12,7 +12,7 @@ MINOX.team = [
     name: 'Aathityan A/L Jayaratnam',
     role: 'Founder & Chief Executive Officer',
     dept: 'Leadership',
-    photo: '',
+    photo: 'assets/team/aathityan.jpg',
     bio: 'Founded MINOX in 2026 to prove that well-designed clothing can be accessible and still give back. Sets the vision and long-term strategy, leads all departments and builds partnerships with suppliers, organisations and collaborators.',
   },
   {
@@ -20,7 +20,7 @@ MINOX.team = [
     name: 'Yashawini A/P Balasubramaniam',
     role: 'Operations & Management',
     dept: 'Operations',
-    photo: '',
+    photo: 'assets/team/yashawini.jpg',
     bio: 'Keeps MINOX running day to day — coordinating the departments, building internal workflows and making sure every team hits its deadlines and objectives.',
   },
   {
@@ -28,7 +28,7 @@ MINOX.team = [
     name: 'Farhan Monmoy Ishrak',
     role: 'Head of Marketing & Branding',
     dept: 'Marketing',
-    photo: '',
+    photo: 'assets/team/farhan.jpg',
     bio: 'Shapes how the world sees MINOX. Leads brand identity, campaigns, social media and content, and works with creators and influencers to grow the community.',
   },
   {
