@@ -25,6 +25,7 @@
 
 <main class="app" id="top">
   <p class="msg" id="loading">Loading…</p>
+  <div class="banner" id="noticeBanner" hidden></div>
 
   <!-- Signed out -->
   <section id="authView" hidden>
@@ -47,7 +48,9 @@
           <label>Full name<input name="name" autocomplete="name" required maxlength="80"></label>
           <label>Email<input type="email" name="email" autocomplete="email" required></label>
           <label>Password <span class="hint">At least 8 characters</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+          <label class="check opt-in"><input type="checkbox" name="news"><span>Email me MINOX announcements — new drops, collaborations and other big news. Unsubscribe any time.</span></label>
           <button class="pill pill-dark" type="submit">Create account</button>
+          <p class="small muted">By creating an account you agree to our <a href="terms.html" style="text-decoration:underline">Terms &amp; Conditions</a> and <a href="privacy.html" style="text-decoration:underline">Privacy Policy</a>.</p>
         </form>
         <form class="form" id="forgotForm" data-pane="forgot" hidden>
           <p class="small">Enter your email and we’ll send you a link to set a new password.</p>
@@ -106,6 +109,7 @@
         <h2>Details</h2>
         <label>Full name<input name="full_name" autocomplete="name" maxlength="80"></label>
         <label>Phone <span class="hint">For delivery updates</span><input name="phone" type="tel" autocomplete="tel" maxlength="20" placeholder="012-345 6789"></label>
+        <label class="check opt-in"><input type="checkbox" name="news"><span>Email me MINOX announcements — new drops, collaborations and other big news.</span></label>
         <button class="pill pill-dark" type="submit">Save details</button>
         <p class="msg" id="profileMsg" role="status"></p>
       </form>

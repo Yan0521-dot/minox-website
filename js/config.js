@@ -16,6 +16,16 @@ MINOX.config = {
 
   contactEmail: 'minox.co.contact@gmail.com',
 
+  // Business details shown on the Terms and Privacy pages. Malaysian online-shop
+  // rules (Electronic Trade Transactions Regulations 2012) ask for the registered
+  // name, SSM registration number and an address. Leave '' to hide a line.
+  company: {
+    legalName: '',        // e.g. 'MINOX Enterprise' as registered with SSM
+    regNo: '',            // e.g. '202603012345 (003456789-X)'
+    address: '',          // business address
+    phone: '',            // optional
+  },
+
   socials: {
     tiktok: 'https://www.tiktok.com/@minox.label',
     instagram: 'https://www.instagram.com/minox.label/',

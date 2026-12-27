@@ -80,14 +80,14 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
   const auth = {
     user: async () => later(me()),
     onChange(fn) { listeners.add(fn); },
-    async signUp({ name, email, password }) {
+    async signUp({ name, email, password, news }) {
       email = String(email).trim().toLowerCase();
       if (password.length < 8) no('Password needs at least 8 characters.');
       write((d) => {
         if (d.users.some((u) => u.email === email)) no('There is already an account with this email. Try logging in.');
         const id = uid();
         d.users.push({ id, email, pw: scramble(password) });
-        d.profiles.push({ id, email, full_name: name || null, phone: null, role: d.adminEmails.some((a) => a.email === email) ? 'admin' : 'customer', created_at: now() });
+        d.profiles.push({ id, email, full_name: name || null, phone: null, role: d.adminEmails.some((a) => a.email === email) ? 'admin' : 'customer', created_at: now(), news_opt_in: !!news, news_opt_in_at: news ? now() : null, unsub_token: uid() });
         d.coupons.filter((c) => c.audience === 'new_signup' && c.active && (!c.ends_at || new Date(c.ends_at) > new Date())).forEach((c) => c.user_ids.push(id));
         local.set('demo.session', id);
       });
@@ -108,8 +108,23 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
       if (password.length < 8) no('Password needs at least 8 characters.');
       write((d) => { d.users.find((u) => u.id === session()).pw = scramble(password); });
     },
-    async updateProfile({ full_name, phone }) {
-      return later(write((d) => Object.assign(d.profiles.find((p) => p.id === session()), { full_name, phone })));
+    async updateProfile(fields) {
+      return later(write((d) => {
+        const p = d.profiles.find((x) => x.id === session());
+        ['full_name', 'phone'].forEach((k) => { if (fields[k] !== undefined) p[k] = fields[k]; });
+        if (fields.news_opt_in !== undefined) {
+          if (fields.news_opt_in && !p.news_opt_in) p.news_opt_in_at = now();
+          p.news_opt_in = !!fields.news_opt_in;
+        }
+        return p;
+      }));
+    },
+    async unsubscribe(token) {
+      write((d) => {
+        const p = d.profiles.find((x) => x.unsub_token && x.unsub_token === token);
+        if (!p) no('This unsubscribe link is not valid any more.');
+        p.news_opt_in = false;
+      });
     },
   };
 
@@ -383,6 +398,31 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
         if (couponIds.includes(c.id) && !has) c.product_ids.push(productId);
         if (!couponIds.includes(c.id) && has) c.product_ids = c.product_ids.filter((x) => x !== productId);
       }));
+    },
+    async subscribers() {
+      needAdmin();
+      return later(db().profiles.filter((p) => p.news_opt_in).map((p) => ({ email: p.email, full_name: p.full_name, news_opt_in_at: p.news_opt_in_at })));
+    },
+    async announcements() {
+      needAdmin();
+      return later([...(db().announcements || [])].reverse());
+    },
+    // Demo: nothing is emailed; the announcement is recorded as if it was sent.
+    async sendBlast({ subject, body, link_url, link_label }) {
+      needAdmin();
+      if (!String(subject || '').trim() || !String(body || '').trim()) no('Add a subject and a message.');
+      if (link_url && !/^https?:\/\//.test(link_url)) no('The button link must start with https://');
+      return later(write((d) => {
+        const n = d.profiles.filter((p) => p.news_opt_in).length;
+        if (!n) no('Nobody has signed up for announcements yet.');
+        d.announcements = d.announcements || [];
+        d.announcements.push({ id: uid(), subject, body, link_url: link_url || null, link_label: link_label || null, status: 'sent', recipients: n, sent: n, error: null, created_at: now(), sent_at: now() });
+        return { sent: n, failed: 0, recipients: n, status: 'sent' };
+      }));
+    },
+    async deleteAnnouncement(id) {
+      needAdmin();
+      write((d) => { d.announcements = (d.announcements || []).filter((a) => a.id !== id); });
     },
     async removeAdminEmail(email) {
       needAdmin();

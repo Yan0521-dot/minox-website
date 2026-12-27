@@ -33,6 +33,7 @@
       <button data-view="products">Shirts</button>
       <button data-view="collections">Collections</button>
       <button data-view="coupons">Coupons</button>
+      <button data-view="blast">Blast</button>
       <button data-view="orders">Orders <span class="count" id="ordersCount" hidden></span></button>
       <button data-view="settings">Settings</button>
     </nav>
@@ -75,6 +76,40 @@
         <div class="spread"><h1>Coupons</h1><button class="btn btn-dark" id="newCoupon">+ Add a coupon</button></div>
         <p class="lead">Choose who gets each coupon: <b>every new sign-up</b>, <b>only customers you pick</b>, or <b>anyone with the code</b>. Pick which shirts it works on, how many times each customer can use it, and when it ends.</p>
         <div class="table-wrap"><table class="list"><thead><tr><th>Code</th><th>Discount</th><th>Who</th><th>Shirts</th><th>Used</th><th>Status</th></tr></thead><tbody id="couponRows"></tbody></table></div>
+      </section>
+
+      <!-- Blast: email an announcement to everyone who opted in -->
+      <section data-pane="blast" hidden>
+        <div class="spread"><h1>Blast</h1><span class="pill-count" id="subCount"></span></div>
+        <p class="lead">Email a big announcement — a new drop, a collaboration, a sale — to every customer who asked to hear from MINOX. Each person gets their own email with an unsubscribe link.</p>
+        <div class="split2 blast-grid">
+          <form class="form panel" id="blastForm">
+            <h2>New announcement</h2>
+            <label>Subject<input name="subject" required maxlength="150" placeholder="Drop 002 is here"></label>
+            <label>Message <span class="hint">Leave an empty line between paragraphs</span><textarea name="body" rows="9" required maxlength="5000" placeholder="Our second drop lands this Friday at 8pm…"></textarea></label>
+            <div class="row2">
+              <label>Button text <span class="hint">Optional</span><input name="link_label" maxlength="40" placeholder="Shop the drop"></label>
+              <label>Button link <span class="hint">Optional</span><input name="link_url" type="url" placeholder="https://yan0521-dot.github.io/minox-website/#shop"></label>
+            </div>
+            <div class="row">
+              <button class="btn btn-dark" type="submit" id="blastSend">Send blast</button>
+              <button class="btn" type="button" id="blastPreviewBtn">Preview</button>
+            </div>
+            <p class="msg" id="blastMsg" role="status"></p>
+          </form>
+          <div class="stack">
+            <div class="panel">
+              <h2>Subscribers</h2>
+              <p class="small muted" id="subNote"></p>
+              <div class="items sub-list" id="subList"></div>
+              <button class="btn btn-sm mt" type="button" id="copySubs">Copy all emails</button>
+            </div>
+            <div class="panel">
+              <h2>Sent</h2>
+              <div id="blastHistory"></div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- Orders -->
@@ -231,6 +266,12 @@
       <div class="row"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-dark" type="submit" id="kSave">Save coupon</button></div>
     </div>
   </form>
+</dialog>
+
+<!-- Blast preview -->
+<dialog class="big-dlg" id="blastPreview" aria-labelledby="bpTitle">
+  <div class="dlg-head"><h2 id="bpTitle">Preview</h2><button class="close" type="button" data-close aria-label="Close">×</button></div>
+  <div class="dlg-body"><div class="mail-preview" id="bpBody"></div></div>
 </dialog>
 
 <!-- Order detail -->

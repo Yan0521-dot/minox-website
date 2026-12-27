@@ -30,6 +30,7 @@
     $$('dialog[open]').forEach((d) => d.close());
     history.replaceState(null, '', '#' + name);
     if (name === 'orders') loadOrders();
+    if (name === 'blast') loadBlast();
     window.scrollTo(0, 0);
   }
   $$('.side [data-view]').forEach((b) => b.addEventListener('click', () => view(b.dataset.view)));
@@ -348,6 +349,63 @@
     catch (err) { setMsg($('#kMsg'), err.message, true); }
   });
 
+  /* --- Blast: announcements to subscribers ------------------------------------ */
+  const bForm = $('#blastForm');
+  let subs = [];
+  async function loadBlast() {
+    try {
+      const [s, h] = await Promise.all([A.subscribers(), A.announcements()]);
+      subs = s;
+      renderBlast(h);
+    } catch (e) { setMsg($('#blastMsg'), e.message, true); }
+  }
+  function renderBlast(history) {
+    $('#subCount').textContent = `${subs.length} subscriber${subs.length === 1 ? '' : 's'}`;
+    $('#subNote').textContent = subs.length
+      ? 'Customers who ticked “Email me announcements” (at sign-up, with Notify me, or in My details).'
+      : 'Nobody yet. Customers join by ticking “Email me announcements” at sign-up, by pressing Notify me, or in My details.';
+    $('#subList').innerHTML = subs.slice(0, 200).map((p) => `<div class="item"><span>${esc(p.email)}</span><span class="small muted">${p.news_opt_in_at ? date(p.news_opt_in_at) : ''}</span></div>`).join('');
+    $('#copySubs').hidden = !subs.length;
+    $('#blastSend').textContent = subs.length ? `Send to ${subs.length}` : 'Send blast';
+    $('#blastHistory').innerHTML = history.length ? `<div class="items">${history.map((a) => `
+      <div class="item blast-row">
+        <span><b>${esc(a.subject)}</b><br><span class="small muted">${date(a.sent_at || a.created_at, true)}${a.error ? ' · ' + esc(a.error) : ''}</span></span>
+        <span class="badge s-${a.status === 'sent' ? 'delivered' : a.status === 'failed' ? 'cancelled' : 'pending_payment'}">${a.status === 'sent' ? `Sent to ${a.sent}` : a.status === 'sending' ? `Sending ${a.sent}/${a.recipients}` : a.status === 'failed' ? 'Not sent' : 'Draft'}</span>
+      </div>`).join('')}</div>` : '<p class="small muted">No announcements sent yet.</p>';
+  }
+  function blastValues() {
+    const f = bForm;
+    return { subject: f.subject.value.trim(), body: f.body.value.trim(), link_label: f.link_label.value.trim(), link_url: f.link_url.value.trim() };
+  }
+  function previewHtml(a) {
+    const paras = esc(a.body || 'Your message…').split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+    return `<div class="mp-head">MINOX</div><div class="mp-body"><h3>${esc(a.subject || 'Subject')}</h3>${paras}${a.link_url ? `<a class="mp-btn" href="${esc(a.link_url)}" target="_blank" rel="noopener">${esc(a.link_label || 'Take a look')}</a>` : ''}</div>
+      <div class="mp-foot">You're getting this because you asked MINOX to email you announcements.<br><u>Unsubscribe</u> · minox.label · Privacy</div>`;
+  }
+  $('#blastPreviewBtn').addEventListener('click', () => { $('#bpBody').innerHTML = previewHtml(blastValues()); openDlg($('#blastPreview')); });
+  $('#copySubs').addEventListener('click', async () => {
+    const list = subs.map((p) => p.email).join(', ');
+    try { await navigator.clipboard.writeText(list); toast(`${subs.length} email(s) copied. Paste them into Bcc, never To or Cc.`); }
+    catch (e) { prompt('Copy these emails (paste into Bcc):', list); }
+  });
+  bForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const a = blastValues();
+    if (!a.subject || !a.body) return setMsg($('#blastMsg'), 'Add a subject and a message.', true);
+    if (a.link_url && !/^https?:\/\//.test(a.link_url)) return setMsg($('#blastMsg'), 'The button link must start with https://', true);
+    if (!subs.length) return setMsg($('#blastMsg'), 'Nobody has signed up for announcements yet.', true);
+    if (!confirm(`Send “${a.subject}” to ${subs.length} subscriber(s) now?\n\nThis can’t be undone. Tip: press Preview first.`)) return;
+    $('#blastSend').disabled = true;
+    setMsg($('#blastMsg'), `Sending to ${subs.length}… keep this page open.`);
+    try {
+      const r = await A.sendBlast(a);
+      setMsg($('#blastMsg'), `Sent to ${r.sent} of ${r.recipients}.${r.failed ? ` ${r.failed} could not be sent — see Sent for details.` : ''}${api.mode === 'demo' ? ' (Demo: no real emails were sent.)' : ''}`, !!r.failed);
+      if (!r.failed) bForm.reset();
+      toast('Blast sent.');
+    } catch (err) { setMsg($('#blastMsg'), err.message, true); }
+    finally { $('#blastSend').disabled = false; loadBlast(); }
+  });
+
   /* --- Collections ------------------------------------------------------------- */
   const cDlg = $('#collectionDlg');
   const cForm = $('#collectionForm');
@@ -576,11 +634,11 @@
     $('#loading').hidden = true;
     $('#adminApp').hidden = false;
     const start = location.hash.slice(1);
-    view(['overview', 'products', 'collections', 'coupons', 'orders', 'settings'].includes(start) ? start : 'overview');
+    view(['overview', 'products', 'collections', 'coupons', 'blast', 'orders', 'settings'].includes(start) ? start : 'overview');
   }
   window.addEventListener('hashchange', () => {
     const v = location.hash.slice(1);
-    if (!$('#adminApp').hidden && ['overview', 'products', 'collections', 'coupons', 'orders', 'settings'].includes(v)) view(v);
+    if (!$('#adminApp').hidden && ['overview', 'products', 'collections', 'coupons', 'blast', 'orders', 'settings'].includes(v)) view(v);
   });
   api.auth.onChange((event) => { if (event === 'SIGNED_OUT') location.href = 'account.html'; });
   start();

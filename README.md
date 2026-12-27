@@ -19,7 +19,7 @@ Without `?demo` and before the database is connected, the site shows "coming soo
 
 1. Create a free account at [supabase.com](https://supabase.com) and click **New project**. Pick the Singapore region (closest to Malaysia) and save the database password somewhere safe.
 2. In the project, open **SQL Editor → New query**. Paste the whole of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. This creates the tables, the security rules, the photo storage and the checkout function.
-   Then do the same with [`supabase/coupons.sql`](supabase/coupons.sql), which adds coupons and the WELCOME20 coupon for new sign-ups. Both files are safe to run again.
+   Then do the same with [`supabase/coupons.sql`](supabase/coupons.sql) (coupons and the WELCOME20 coupon for new sign-ups) and [`supabase/announcements.sql`](supabase/announcements.sql) (announcement emails). All three files are safe to run again.
 3. Open **Authentication → URL Configuration**:
    - **Site URL:** `https://yan0521-dot.github.io/minox-website/`
    - **Redirect URLs:** add `https://yan0521-dot.github.io/minox-website/**`
@@ -47,6 +47,21 @@ To add more admins, use **Admin → Settings → Admin accounts**. The person si
 
 - **Coupons:** set up in Admin → Coupons. A coupon goes to every new sign-up (WELCOME20, one-time), only to customers you pick by email, or to anyone who knows the code. It can be limited to certain shirts (also ticked in each shirt's editor), uses per customer, total uses, dates, a minimum spend and a maximum discount. The database works out the discount at checkout, and cancelling an order gives the coupon back.
 
+## Announcements ("Blast")
+
+Customers join the announcement list by ticking **Email me announcements** at sign-up, by pressing **Notify me**, or in **My details**. In **Admin → Blast** you write a subject, a message and an optional button, preview it, and send. Each subscriber gets their own email from minox.co.contact@gmail.com with a one-click unsubscribe link. **Copy all emails** gives the list for pasting into Bcc, as a fallback.
+
+Sending runs in a small Supabase Edge Function, because a website must never hold the Gmail password. One-time setup in the Supabase dashboard:
+
+1. **Edge Functions → Secrets** (or *Manage secrets*): add `GMAIL_USER` = `minox.co.contact@gmail.com` and `GMAIL_APP_PASSWORD` = the 16-letter Gmail app password (the same one used for SMTP). Optional: `SITE_URL` = `https://yan0521-dot.github.io/minox-website/`.
+2. **Edge Functions → Deploy a new function → Via editor**. Name it exactly `send-blast`, replace the sample code with all of [`supabase/functions/send-blast/index.ts`](supabase/functions/send-blast/index.ts), and click **Deploy**.
+
+Gmail sends about 500 emails a day, so one blast is capped at 450 subscribers. Past that, move to an email service such as Resend.
+
+## Terms and Privacy
+
+`terms.html` and `privacy.html` (with the PDPA notice in English and Bahasa Malaysia) are linked from the footer, sign-up and checkout. Fill in `company` in `js/config.js` (registered name, SSM number, address): Malaysian online-shop rules ask for them. Have the returns policy and both pages checked before launch.
+
 ## Payments (next step)
 
 FPX, Touch 'n Go eWallet, DuitNow QR and cards need a Malaysian payment gateway, such as **Billplz**, **ToyyibPay**, **iPay88**, **Razer** or **Stripe** (FPX and GrabPay). Opening a gateway account needs a registered business (SSM) and a bank account.
@@ -73,6 +88,9 @@ js/site.js              index.html: sections, shop, bag
 js/pages/*.js           account, checkout and admin pages
 supabase/schema.sql     the database: tables, security rules, checkout function
 supabase/coupons.sql    coupons: who gets them, which shirts, one-time use (run after schema.sql)
+supabase/announcements.sql   announcement opt-in, unsubscribe, blasts (run after schema.sql)
+supabase/functions/send-blast/index.ts   Edge Function that emails a blast through Gmail
+terms.html, privacy.html     Terms & Conditions and Privacy Policy (PDPA)
 assets/img/             logo · assets/team/ team photos
 concept-a.html          first design, kept as a backup (uses js/legacy/ and js/main.js)
 ```

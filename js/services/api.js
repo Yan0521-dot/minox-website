@@ -90,7 +90,7 @@ window.MINOX = window.MINOX || {};
   function offlineBackend() {
     const soon = () => Promise.reject(new Error('Accounts open together with the shop. Follow @' + cfg.brand.handle + ' for the launch date.'));
     return {
-      auth: { user: async () => null, onChange() {}, signUp: soon, signIn: soon, signOut: async () => {}, resetPassword: soon, updateProfile: soon, updatePassword: soon },
+      auth: { user: async () => null, onChange() {}, signUp: soon, signIn: soon, signOut: async () => {}, resetPassword: soon, updateProfile: soon, updatePassword: soon, unsubscribe: soon },
       shop: {
         settings: async () => ({ shop_open: false, shipping_west_sen: 800, shipping_east_sen: 1500, free_shipping_over_sen: null }),
         collections: async () => [],
@@ -130,10 +130,10 @@ window.MINOX = window.MINOX || {};
       user,
       // fn(event) — event is 'SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED', …
       onChange(fn) { sb.auth.onAuthStateChange((event) => { if (event !== 'TOKEN_REFRESHED' && event !== 'INITIAL_SESSION') setTimeout(() => fn(event)); }); },
-      async signUp({ name, email, password }) {
+      async signUp({ name, email, password, news }) {
         const { data, error } = await sb.auth.signUp({
           email, password,
-          options: { data: { full_name: name }, emailRedirectTo: pageUrl('account.html') },
+          options: { data: { full_name: name, news_opt_in: !!news }, emailRedirectTo: pageUrl('account.html') },
         });
         if (error) fail(error);
         // Supabase returns a user with no identities when the email is already taken.
@@ -156,11 +156,27 @@ window.MINOX = window.MINOX || {};
         const { error } = await sb.auth.updateUser({ password });
         if (error) fail(error);
       },
-      async updateProfile({ full_name, phone }) {
+      // Pass only the fields to change, e.g. { news_opt_in: true }.
+      async updateProfile(fields) {
         const me = await user();
-        const { data, error } = await sb.from('profiles').update({ full_name, phone }).eq('id', me.id).select().single();
+        const row = {};
+        ['full_name', 'phone', 'news_opt_in'].forEach((k) => { if (fields[k] !== undefined) row[k] = fields[k]; });
+        let { data, error } = await sb.from('profiles').update(row).eq('id', me.id).select().single();
+        // Before supabase/announcements.sql is run there is no news_opt_in column: save the rest.
+        if (error && /news_opt_in/.test(error.message) && 'news_opt_in' in row) {
+          delete row.news_opt_in;
+          if (!Object.keys(row).length) return cached;
+          ({ data, error } = await sb.from('profiles').update(row).eq('id', me.id).select().single());
+        }
         if (error) fail(error);
         return (cached = data);
+      },
+      // From the link in an announcement email; works without logging in.
+      async unsubscribe(token) {
+        const { data, error } = await sb.rpc('unsubscribe', { token });
+        if (error) fail(error);
+        if (!data) fail('This unsubscribe link is not valid any more.');
+        cached = undefined;
       },
     };
 
@@ -372,6 +388,37 @@ window.MINOX = window.MINOX || {};
           const { error: e2 } = await sb.from('coupon_products').upsert(couponIds.map((coupon_id) => ({ coupon_id, product_id: productId })), { onConflict: 'coupon_id,product_id', ignoreDuplicates: true });
           if (e2) fail(e2);
         }
+      },
+      /* Announcements ("blasts") to customers who opted in. */
+      async subscribers() {
+        const { data, error } = await sb.from('profiles').select('email, full_name, news_opt_in_at').eq('news_opt_in', true).order('news_opt_in_at', { ascending: false });
+        if (error) fail(error);
+        return data;
+      },
+      async announcements() {
+        const { data, error } = await sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(50);
+        if (error) fail(error);
+        return data;
+      },
+      async sendBlast({ subject, body, link_url, link_label }) {
+        const { data: a, error } = await sb.from('announcements')
+          .insert({ subject, body, link_url: link_url || null, link_label: link_label || null }).select().single();
+        if (error) fail(error);
+        const { data, error: e2 } = await sb.functions.invoke('send-blast', { body: { announcement_id: a.id } });
+        if (e2) {
+          let msg = '';
+          try { msg = (await e2.context.json()).error; } catch (x) { /* not JSON */ }
+          if (!msg && /Failed to send|not found|404|FunctionsFetchError|FunctionsRelayError/i.test(e2.name + ' ' + e2.message)) {
+            msg = 'The send-blast function is not set up in Supabase yet (see README → Announcements). Your announcement was saved as a draft.';
+          }
+          await sb.from('announcements').update({ status: 'failed', error: msg || e2.message }).eq('id', a.id).eq('status', 'draft');
+          fail(msg || e2.message);
+        }
+        return data; // { sent, failed, recipients, status }
+      },
+      async deleteAnnouncement(id) {
+        const { error } = await sb.from('announcements').delete().eq('id', id);
+        if (error) fail(error);
       },
       async removeAdminEmail(email) {
         const { error } = await sb.from('admin_emails').delete().eq('email', email);

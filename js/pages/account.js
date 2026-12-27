@@ -6,6 +6,8 @@
   ui.demoBanner();
 
   const params = new URLSearchParams(location.search);
+  let notify = params.get('notify') === '1';
+  const notice = (html, err) => { const n = $('#noticeBanner'); n.hidden = false; n.classList.toggle('err', !!err); n.innerHTML = html; };
   const next = params.get('next');
   // Only allow going on to one of our own pages after logging in.
   const safeNext = next && /^[a-z]+\.html(#[a-z]+)?$/.test(next) ? next : null;
@@ -40,7 +42,7 @@
   $('#signupForm').addEventListener('submit', (e) => {
     e.preventDefault();
     submit(e.target, async (f) => {
-      const r = await api.auth.signUp({ name: f.get('name').trim(), email: f.get('email').trim(), password: f.get('password') });
+      const r = await api.auth.signUp({ name: f.get('name').trim(), email: f.get('email').trim(), password: f.get('password'), news: f.get('news') === 'on' });
       if (r.needsConfirm) {
         tab('login');
         setMsg($('#authMsg'), 'Check your inbox: we sent a confirmation link to ' + f.get('email') + '. Open it, then log in here.');
@@ -148,7 +150,7 @@
     const f = new FormData(e.target);
     busy(e.target, true);
     try {
-      const p = await api.auth.updateProfile({ full_name: f.get('full_name').trim() || null, phone: f.get('phone').trim() || null });
+      const p = await api.auth.updateProfile({ full_name: f.get('full_name').trim() || null, phone: f.get('phone').trim() || null, news_opt_in: f.get('news') === 'on' });
       setMsg($('#profileMsg'), 'Saved.');
       $('#meHello').textContent = 'Hi, ' + ((p.full_name || '').split(' ')[0] || 'there') + '.';
     } catch (err) { setMsg($('#profileMsg'), err.message, true); }
@@ -178,6 +180,13 @@
         const pct = (cfg.signupOffer || {}).percent;
         if (pct && api.mode !== 'offline') $('#authLead').textContent = `Create your free account — your ${pct}% welcome coupon is added automatically.`;
       }
+      // From a "Notify me" button: they asked to hear from us, so tick the box for them.
+      if (notify && api.mode !== 'offline') {
+        tab('signup');
+        $('#signupForm').news.checked = true;
+        $('#authLead').innerHTML = 'Sign up and <b>we’ll notify you when we have a big announcement</b> — collaborations, new drops and more.'
+          + ((cfg.signupOffer || {}).percent ? ` You also get ${cfg.signupOffer.percent}% off your first order.` : '');
+      }
       if (api.mode === 'demo') setMsg($('#authMsg'), `Demo: sign up with ${cfg.adminEmail} to try the admin page, or any other email to shop as a customer.`);
       return;
     }
@@ -188,6 +197,16 @@
     const f = $('#profileForm');
     f.full_name.value = me.full_name || '';
     f.phone.value = me.phone || '';
+    f.news.checked = !!me.news_opt_in;
+    // Logged in and pressed "Notify me": turn announcements on.
+    if (notify) {
+      notify = false;
+      history.replaceState(null, '', location.pathname + location.hash);
+      if (!me.news_opt_in) {
+        try { await api.auth.updateProfile({ news_opt_in: true }); f.news.checked = true; } catch (e) { console.error(e); }
+      }
+      notice('<b>You’re on the list.</b><span class="small">We’ll email you when we have a big announcement — collaborations, new drops and more. You can turn this off in My details.</span>');
+    }
     const placed = params.get('placed');
     if (placed) {
       $('#placedBanner').hidden = false;
@@ -212,5 +231,17 @@
     } catch (e) { $('#couponSec').hidden = true; }
   }
   api.auth.onChange((event) => { if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') render(); });
-  render();
+
+  // One-click unsubscribe from the link at the bottom of an announcement email.
+  (async () => {
+    const token = params.get('unsubscribe');
+    if (token) {
+      history.replaceState(null, '', location.pathname);
+      try {
+        await api.auth.unsubscribe(token);
+        notice('<b>You’re unsubscribed.</b><span class="small">You won’t get MINOX announcements any more. Changed your mind? Turn them back on in My details.</span>');
+      } catch (e) { notice(`<b>Couldn’t unsubscribe.</b><span class="small">${esc(e.message)} Email ${esc(cfg.contactEmail)} and we’ll remove you.</span>`, true); }
+    }
+    render();
+  })();
 })();
