@@ -20,7 +20,7 @@ MINOX.config = {
   // rules (Electronic Trade Transactions Regulations 2012) ask for the registered
   // name, SSM registration number and an address. Leave '' to hide a line.
   company: {
-    legalName: '',        // e.g. 'MINOX Enterprise' as registered with SSM
+    legalName: 'MINOX LABEL ENTERPRISE',
     regNo: '202603085261 (003837290-D)',
     address: '',          // business address
     phone: '',            // optional
