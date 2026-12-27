@@ -107,6 +107,7 @@
             </div>
             <div class="totals mt">
               <div><span>Subtotal</span><span>${money(o.subtotal_sen)}</span></div>
+              ${o.discount_sen ? `<div class="discount"><span>Coupon ${esc(o.coupon_code || '')}</span><span>− ${money(o.discount_sen)}</span></div>` : ''}
               <div><span>Delivery</span><span>${o.shipping_sen ? money(o.shipping_sen) : 'Free'}</span></div>
               <div class="grand"><span>Total</span><span>${money(o.total_sen)}</span></div>
             </div>
@@ -189,6 +190,21 @@
     }
     if (location.hash === '#details') mtab('details');
     renderOrders(placed);
+    renderCoupons();
+  }
+
+  async function renderCoupons() {
+    try {
+      const list = await api.coupons.mine();
+      $('#couponSec').hidden = !list.length;
+      $('#couponList').innerHTML = list.map((c) => `
+        <div class="ticket">
+          <b class="pct">${c.percent_off}% off</b>
+          <span class="small">${esc(c.description || '')}</span>
+          <code>${esc(c.code)}</code>
+          <small>${[c.uses_left > 1 ? c.uses_left + ' uses left' : 'One-time use', c.min_subtotal_sen ? 'min. spend ' + money(c.min_subtotal_sen) : '', c.max_discount_sen ? 'up to ' + money(c.max_discount_sen) + ' off' : '', c.applies_to_all ? '' : 'selected shirts', c.ends_at ? 'until ' + date(c.ends_at) : ''].filter(Boolean).join(' · ')}</small>
+        </div>`).join('');
+    } catch (e) { $('#couponSec').hidden = true; }
   }
   api.auth.onChange((event) => { if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') render(); });
   render();

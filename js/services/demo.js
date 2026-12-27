@@ -35,9 +35,27 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
       users: [], profiles: [], adminEmails: [{ email: cfg.adminEmail.toLowerCase(), added_at: now() }],
       settings: { id: true, shop_open: true, shipping_west_sen: 800, shipping_east_sen: 1500, free_shipping_over_sen: null, updated_at: now() },
       collections: [drop, ess], products, variants, orders: [], items: [], events: [], nextOrderNo: 1001,
+      coupons: [welcomeCoupon()], redemptions: [],
     };
   }
-  const db = () => local.get(KEY, null) || (local.set(KEY, seed()), local.get(KEY));
+  function welcomeCoupon() {
+    return {
+      id: uid(), code: 'WELCOME20', description: 'Welcome to MINOX — 20% off your first order', percent_off: 20,
+      max_discount_sen: null, min_subtotal_sen: null, audience: 'new_signup', applies_to_all: true, uses_per_user: 1,
+      max_uses_total: null, starts_at: null, ends_at: null, active: true, created_at: now(), product_ids: [], user_ids: [],
+    };
+  }
+  const db = () => {
+    let d = local.get(KEY, null);
+    if (!d) { local.set(KEY, seed()); d = local.get(KEY); }
+    if (!d.coupons) { // demo data saved before coupons existed
+      const w = welcomeCoupon();
+      w.user_ids = d.profiles.map((p) => p.id);
+      d.coupons = [w]; d.redemptions = [];
+      local.set(KEY, d);
+    }
+    return d;
+  };
   const write = (fn) => { const d = db(); const r = fn(d); local.set(KEY, d); return r; };
 
   const session = () => local.get('demo.session', null);
@@ -70,6 +88,7 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
         const id = uid();
         d.users.push({ id, email, pw: scramble(password) });
         d.profiles.push({ id, email, full_name: name || null, phone: null, role: d.adminEmails.some((a) => a.email === email) ? 'admin' : 'customer', created_at: now() });
+        d.coupons.filter((c) => c.audience === 'new_signup' && c.active && (!c.ends_at || new Date(c.ends_at) > new Date())).forEach((c) => c.user_ids.push(id));
         local.set('demo.session', id);
       });
       changed('SIGNED_IN');
@@ -103,8 +122,56 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
     },
   };
 
+  // lines: [{ product_id, amount_sen }] — same rules as coupon_discount() in supabase/coupons.sql.
+  function discountFor(d, c, userId, lines) {
+    const t = new Date();
+    if (!c.active || (c.starts_at && new Date(c.starts_at) > t)) no('This coupon is not active');
+    if (c.ends_at && new Date(c.ends_at) <= t) no('This coupon has expired');
+    if (c.audience !== 'everyone' && !c.user_ids.includes(userId)) no('This coupon is not available on your account');
+    const used = d.redemptions.filter((r) => r.coupon_id === c.id);
+    if (used.filter((r) => r.user_id === userId).length >= c.uses_per_user) no('You have already used this coupon');
+    if (c.max_uses_total && used.length >= c.max_uses_total) no('This coupon has been fully used');
+    const eligible = lines.filter((l) => c.applies_to_all || c.product_ids.includes(l.product_id)).reduce((n, l) => n + l.amount_sen, 0);
+    if (!eligible) no('This coupon doesn’t apply to the shirts in your bag');
+    if (c.min_subtotal_sen && eligible < c.min_subtotal_sen) no(`Spend at least RM ${(c.min_subtotal_sen / 100).toFixed(2)} on eligible shirts to use this coupon`);
+    let disc = Math.floor((eligible * c.percent_off) / 100);
+    if (c.max_discount_sen) disc = Math.min(disc, c.max_discount_sen);
+    return disc;
+  }
+  const findCoupon = (d, code) => {
+    const c = d.coupons.find((x) => x.code === String(code || '').trim().toUpperCase());
+    if (!c) no('That coupon code doesn’t exist');
+    return c;
+  };
+  const linesOf = (d, items) => items.map((it) => {
+    const v = d.variants.find((x) => x.id === it.variantId);
+    const p = v && d.products.find((x) => x.id === v.product_id && x.status === 'live');
+    return p ? { product_id: p.id, amount_sen: p.price_sen * Math.max(0, Math.min(20, it.qty)) } : null;
+  }).filter(Boolean);
+
+  const coupons = {
+    async mine() {
+      const u = me();
+      if (!u) return [];
+      const d = db();
+      const t = new Date();
+      return later(d.coupons
+        .filter((c) => c.user_ids.includes(u.id) && c.active && (!c.ends_at || new Date(c.ends_at) > t))
+        .map((c) => ({ ...c, uses_left: c.uses_per_user - d.redemptions.filter((r) => r.coupon_id === c.id && r.user_id === u.id).length }))
+        .filter((c) => c.uses_left > 0)
+        .sort((a, c) => c.percent_off - a.percent_off));
+    },
+    async preview(code, items) {
+      const u = me();
+      if (!u) no('Please log in to use a coupon');
+      const d = db();
+      const c = findCoupon(d, code);
+      return later({ coupon_code: c.code, description: c.description, percent_off: c.percent_off, discount_sen: discountFor(d, c, u.id, linesOf(d, items)) });
+    },
+  };
+
   const orders = {
-    async place({ items, shipping, payment_method }) {
+    async place({ items, shipping, payment_method, coupon_code }) {
       const u = me();
       if (!u) no('Please log in to place an order');
       const s = shipping || {};
@@ -125,18 +192,21 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
         lines.forEach((l) => (need[l.v.id] = (need[l.v.id] || 0) + l.qty));
         lines.forEach((l) => { if (l.v.stock < need[l.v.id]) no(`${l.p.name} (${l.v.size}) has only ${l.v.stock} left`); });
         const sub = lines.reduce((n, l) => n + l.p.price_sen * l.qty, 0);
+        const coupon = coupon_code ? findCoupon(d, coupon_code) : null;
+        const disc = coupon ? discountFor(d, coupon, u.id, lines.map((l) => ({ product_id: l.p.id, amount_sen: l.p.price_sen * l.qty }))) : 0;
         const east = ['Sabah', 'Sarawak', 'Labuan'].includes(s.state);
         const st = d.settings;
-        const ship = st.free_shipping_over_sen != null && sub >= st.free_shipping_over_sen ? 0 : east ? st.shipping_east_sen : st.shipping_west_sen;
+        const ship = st.free_shipping_over_sen != null && sub - disc >= st.free_shipping_over_sen ? 0 : east ? st.shipping_east_sen : st.shipping_west_sen;
         const o = {
           id: uid(), order_no: d.nextOrderNo++, user_id: u.id, email: u.email, status: 'pending_payment', payment_method,
-          payment_status: 'unpaid', payment_ref: null, subtotal_sen: sub, shipping_sen: ship, total_sen: sub + ship,
+          payment_status: 'unpaid', payment_ref: null, subtotal_sen: sub, discount_sen: disc, coupon_code: coupon ? coupon.code : null, shipping_sen: ship, total_sen: sub - disc + ship,
           ship_name: s.name.trim(), ship_phone: s.phone.trim(), ship_line1: s.line1.trim(), ship_line2: (s.line2 || '').trim() || null,
           ship_city: s.city.trim(), ship_postcode: s.postcode.trim(), ship_state: s.state, ship_country: 'Malaysia',
           customer_note: (s.note || '').trim() || null, courier: null, tracking_no: null, admin_note: null, stock_restored: false,
           created_at: now(), updated_at: now(),
         };
         d.orders.push(o);
+        if (coupon) d.redemptions.push({ id: d.redemptions.length + 1, coupon_id: coupon.id, user_id: u.id, order_id: o.id, discount_sen: disc, created_at: now() });
         lines.forEach((l) => {
           l.v.stock -= l.qty;
           d.items.push({ id: uid(), order_id: o.id, product_id: l.p.id, variant_id: l.v.id, product_name: l.p.name, colour: l.p.colour, size: l.v.size, unit_price_sen: l.p.price_sen, qty: l.qty });
@@ -172,6 +242,7 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
       d.items.filter((i) => i.order_id === o.id).forEach((i) => { const v = d.variants.find((x) => x.id === i.variant_id); if (v) v.stock += i.qty; });
       o.stock_restored = true;
     }
+    if (status === 'cancelled') d.redemptions = d.redemptions.filter((r) => r.order_id !== o.id);
   }
 
   const admin = {
@@ -266,6 +337,53 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
         d.profiles.forEach((p) => { if (p.email === email) p.role = 'admin'; });
       });
     },
+    async coupons() {
+      needAdmin();
+      const d = db();
+      return later([...d.coupons].reverse().map((c) => ({
+        ...c,
+        emails: c.audience === 'assigned' ? c.user_ids.map((id) => (d.profiles.find((p) => p.id === id) || {}).email).filter(Boolean) : [],
+        holders: c.user_ids.length,
+        uses: d.redemptions.filter((r) => r.coupon_id === c.id).length,
+      })));
+    },
+    async saveCoupon(c, { productIds = [], emails = [] } = {}) {
+      needAdmin();
+      if (!/^[A-Z0-9_-]{3,30}$/.test(c.code || '')) no('Codes use 3–30 letters, numbers, - or _ (no spaces).');
+      if (!(c.percent_off >= 1 && c.percent_off <= 100)) no('Discount must be between 1% and 100%.');
+      return later(write((d) => {
+        if (d.coupons.some((x) => x.code === c.code && x.id !== c.id)) no('Another coupon already uses that code.');
+        const row = {
+          code: c.code, description: c.description || null, percent_off: c.percent_off, max_discount_sen: c.max_discount_sen ?? null,
+          min_subtotal_sen: c.min_subtotal_sen ?? null, audience: c.audience, applies_to_all: c.applies_to_all, uses_per_user: c.uses_per_user,
+          max_uses_total: c.max_uses_total ?? null, starts_at: c.starts_at || null, ends_at: c.ends_at || null, active: c.active,
+        };
+        let saved = c.id && d.coupons.find((x) => x.id === c.id);
+        if (saved) Object.assign(saved, row);
+        else { saved = { id: uid(), created_at: now(), user_ids: [], ...row }; d.coupons.push(saved); }
+        saved.product_ids = saved.applies_to_all ? [] : [...productIds];
+        let unknown = [];
+        if (saved.audience === 'assigned') {
+          const wanted = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))];
+          const found = d.profiles.filter((p) => wanted.includes(p.email));
+          unknown = wanted.filter((e) => !found.some((p) => p.email === e));
+          saved.user_ids = found.map((p) => p.id);
+        }
+        return { coupon: saved, unknown };
+      }));
+    },
+    async deleteCoupon(id) {
+      needAdmin();
+      write((d) => { d.coupons = d.coupons.filter((c) => c.id !== id); d.redemptions = d.redemptions.filter((r) => r.coupon_id !== id); });
+    },
+    async setProductCoupons(productId, couponIds) {
+      needAdmin();
+      write((d) => d.coupons.forEach((c) => {
+        const has = c.product_ids.includes(productId);
+        if (couponIds.includes(c.id) && !has) c.product_ids.push(productId);
+        if (!couponIds.includes(c.id) && has) c.product_ids = c.product_ids.filter((x) => x !== productId);
+      }));
+    },
     async removeAdminEmail(email) {
       needAdmin();
       write((d) => {
@@ -277,5 +395,5 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
     async resetDemo() { local.set(KEY, seed()); local.set('demo.session', null); changed('SIGNED_OUT'); },
   };
 
-  return { auth, shop, orders, admin };
+  return { auth, shop, orders, coupons, admin };
 };

@@ -27,6 +27,7 @@
     <a href="#news" data-news>News</a>
     <a href="#team" data-team>Team</a>
     <a href="#collab" data-collab hidden>Collab</a>
+    <a href="#collabs" data-soon data-collab-soon>Collabs</a>
   </nav>
   <a class="logo" href="#drop" aria-label="MINOX home"><img src="assets/img/logo-white.svg" alt="MINOX Label" width="120" height="40"></a>
   <div class="nav-r">
@@ -173,6 +174,18 @@
     </div>
   </section>
 
+  <!-- ============ COLLABS TEASER (opens the "something big is coming" panel) ============
+       Hidden automatically when features.SHOW_COLLABORATORS is true. -->
+  <section class="frame frame-black doodled soon-strip" id="collabs" data-collab-soon>
+    <div class="soon-row">
+      <div>
+        <p class="tiny">Collaborations</p>
+        <h2>Something big is coming.</h2>
+      </div>
+      <button class="pill pill-light" type="button" data-soon>See what's coming →</button>
+    </div>
+  </section>
+
   <!-- ============ COLLAB ============
        Hidden until partnerships are confirmed.
        Turn on with features.SHOW_COLLABORATORS in js/config.js. -->
@@ -244,12 +257,27 @@
   <div class="foot-cols">
     <div><p class="tiny">Follow</p><a id="fTiktok" target="_blank" rel="noopener">TikTok</a><a id="fInsta" target="_blank" rel="noopener">Instagram</a></div>
     <div><p class="tiny">Customer</p><a href="#shop">Shop</a><a href="account.html">My account</a><a href="account.html#orders">Track order</a></div>
-    <div><p class="tiny">Company</p><a href="#about">About</a><a href="#news" data-news>News</a><a href="#team" data-team>Team</a><a href="#collab" data-collab hidden>Collab</a></div>
+    <div><p class="tiny">Company</p><a href="#about">About</a><a href="#news" data-news>News</a><a href="#team" data-team>Team</a><a href="#collab" data-collab hidden>Collab</a><a href="#collabs" data-soon data-collab-soon>Collabs</a></div>
     <div class="right"><p class="tiny">Malaysia</p><span class="small">Minimal. Original. Quality. Accessible. Purpose.</span><span class="small">© <span id="year"></span> MINOX Label</span></div>
   </div>
 
   <img class="wordmark" src="assets/img/logo-black.svg" alt="" aria-hidden="true">
 </footer>
+
+<!-- ============ COLLABS PANEL: "Something big is coming" ============ -->
+<dialog class="soon" id="soonDlg" aria-labelledby="soonTitle">
+  <button class="close" data-close aria-label="Close">×</button>
+  <div class="soon-in">
+    <p class="tiny soon-kicker"><span class="soon-dot" aria-hidden="true"></span>Collaborations · In the works</p>
+    <h2 id="soonTitle"><span>Something</span> <span>big</span> <span>is</span> <span>coming.</span></h2>
+    <p class="soon-lead">We're working with partners on our first impact collection — clothing that gives back. We can't say more just yet.</p>
+    <div class="soon-cta">
+      <a class="pill pill-light" href="https://www.tiktok.com/@minox.label" target="_blank" rel="noopener">TikTok</a>
+      <a class="pill pill-ghost-light" href="https://www.instagram.com/minox.label/" target="_blank" rel="noopener">Instagram</a>
+    </div>
+    <p class="small soon-mail">Want to collaborate with us? <a href="mailto:minox.co.contact@gmail.com?subject=Collaboration%20with%20MINOX">minox.co.contact@gmail.com</a></p>
+  </div>
+</dialog>
 
 <!-- ============ NEWS PANEL (opens from "News" buttons) ============ -->
 <dialog class="sheet" id="newsDlg" aria-labelledby="newsTitle">

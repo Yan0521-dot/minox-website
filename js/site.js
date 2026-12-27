@@ -277,6 +277,17 @@
   });
   if (location.hash === '#team') openDlg(teamDlg);
 
+  // Collabs teaser: "Something big is coming". Hidden once the real collab section is switched on.
+  const soonDlg = $('#soonDlg');
+  if (cfg.features.SHOW_COLLABORATORS) $$('[data-collab-soon]').forEach((el) => (el.hidden = true));
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-soon]')) return;
+    e.preventDefault();
+    links.classList.remove('open'); nav.classList.remove('menu'); burger.setAttribute('aria-expanded', false);
+    openDlg(soonDlg);
+  });
+  if (location.hash === '#collabs' && !cfg.features.SHOW_COLLABORATORS) openDlg(soonDlg);
+
   // News panel: journey, five-year vision, roadmap. Every element with data-news opens it.
   const newsDlg = $('#newsDlg');
   document.addEventListener('click', (e) => {

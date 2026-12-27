@@ -19,6 +19,7 @@ Without `?demo` and before the database is connected, the site shows "coming soo
 
 1. Create a free account at [supabase.com](https://supabase.com) and click **New project**. Pick the Singapore region (closest to Malaysia) and save the database password somewhere safe.
 2. In the project, open **SQL Editor → New query**. Paste the whole of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. This creates the tables, the security rules, the photo storage and the checkout function.
+   Then do the same with [`supabase/coupons.sql`](supabase/coupons.sql), which adds coupons and the WELCOME20 coupon for new sign-ups. Both files are safe to run again.
 3. Open **Authentication → URL Configuration**:
    - **Site URL:** `https://yan0521-dot.github.io/minox-website/`
    - **Redirect URLs:** add `https://yan0521-dot.github.io/minox-website/**`
@@ -43,6 +44,8 @@ To add more admins, use **Admin → Settings → Admin accounts**. The person si
 - **Delivery price:** set in Admin → Settings. There's one price for Peninsular Malaysia, one for Sabah, Sarawak and Labuan, and an optional "free from RM…".
 - **Order statuses:** Waiting for payment → Paid → Packing → Shipped (add courier and tracking number) → Delivered. The customer sees each step, with a link to the courier's tracking page. Cancelling puts the stock back. A customer can cancel only while an order is unpaid.
 - **Security:** Row Level Security is on for every table. Customers can only read their own profile and orders, and only admins can change shirts, orders or settings. The rules are tested against a local Postgres database.
+
+- **Coupons:** set up in Admin → Coupons. A coupon goes to every new sign-up (WELCOME20, one-time), only to customers you pick by email, or to anyone who knows the code. It can be limited to certain shirts (also ticked in each shirt's editor), uses per customer, total uses, dates, a minimum spend and a maximum discount. The database works out the discount at checkout, and cancelling an order gives the coupon back.
 
 ## Payments (next step)
 
@@ -69,6 +72,7 @@ js/ui/doodles.js        the hand-drawn doodle set
 js/site.js              index.html: sections, shop, bag
 js/pages/*.js           account, checkout and admin pages
 supabase/schema.sql     the database: tables, security rules, checkout function
+supabase/coupons.sql    coupons: who gets them, which shirts, one-time use (run after schema.sql)
 assets/img/             logo · assets/team/ team photos
 concept-a.html          first design, kept as a backup (uses js/legacy/ and js/main.js)
 ```

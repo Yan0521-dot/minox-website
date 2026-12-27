@@ -32,6 +32,7 @@
       <button data-view="overview" aria-current="true">Overview</button>
       <button data-view="products">Shirts</button>
       <button data-view="collections">Collections</button>
+      <button data-view="coupons">Coupons</button>
       <button data-view="orders">Orders <span class="count" id="ordersCount" hidden></span></button>
       <button data-view="settings">Settings</button>
     </nav>
@@ -67,6 +68,13 @@
         <div class="spread"><h1>Collections</h1><button class="btn btn-dark" id="newCollection">+ Add a collection</button></div>
         <p class="lead">Group shirts into drops or lines, like “Drop 001 — The Doodle” or “Essentials”.</p>
         <div class="table-wrap"><table class="list"><thead><tr><th>Name</th><th>Shirts</th><th>Order</th><th></th></tr></thead><tbody id="collectionRows"></tbody></table></div>
+      </section>
+
+      <!-- Coupons -->
+      <section data-pane="coupons" hidden>
+        <div class="spread"><h1>Coupons</h1><button class="btn btn-dark" id="newCoupon">+ Add a coupon</button></div>
+        <p class="lead">Choose who gets each coupon: <b>every new sign-up</b>, <b>only customers you pick</b>, or <b>anyone with the code</b>. Pick which shirts it works on, how many times each customer can use it, and when it ends.</p>
+        <div class="table-wrap"><table class="list"><thead><tr><th>Code</th><th>Discount</th><th>Who</th><th>Shirts</th><th>Used</th><th>Status</th></tr></thead><tbody id="couponRows"></tbody></table></div>
       </section>
 
       <!-- Orders -->
@@ -138,6 +146,11 @@
         <div class="row" id="pQuickSizes"></div>
       </fieldset>
 
+      <fieldset>
+        <legend>Coupons <span class="hint">Which coupons can be used on this shirt</span></legend>
+        <div class="check-list" id="pCoupons"></div>
+      </fieldset>
+
       <div class="row2">
         <label>Status
           <select name="status">
@@ -167,6 +180,56 @@
     <label>Position <span class="hint">Lower shows first</span><input name="sort" type="number" step="1" value="0"></label>
     <button class="pill pill-dark" type="submit">Save collection</button>
     <p class="msg" id="cMsg" role="status"></p>
+  </form>
+</dialog>
+
+<!-- Coupon editor -->
+<dialog class="big-dlg" id="couponDlg" aria-labelledby="kTitle">
+  <form class="form" id="couponForm" style="display:contents">
+    <div class="dlg-head"><h2 id="kTitle">Add a coupon</h2><button class="close" type="button" data-close aria-label="Close">×</button></div>
+    <div class="dlg-body form">
+      <div class="row3">
+        <label>Code <span class="hint">Customers type this</span><input name="code" required maxlength="30" placeholder="WELCOME20" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase"></label>
+        <label>Discount (%)<input name="percent_off" type="number" min="1" max="100" step="1" required placeholder="20"></label>
+        <label class="check" style="align-self:end"><input type="checkbox" name="active" checked><span>Active</span></label>
+      </div>
+      <label>Description <span class="hint">Shown to the customer</span><input name="description" maxlength="120" placeholder="Welcome to MINOX — 20% off your first order"></label>
+
+      <fieldset>
+        <legend>Who can use it</legend>
+        <div class="check-list" style="max-height:none">
+          <label class="check"><input type="radio" name="audience" value="new_signup"><span><b>Every new sign-up</b> — given automatically when an account is made</span></label>
+          <label class="check"><input type="radio" name="audience" value="assigned"><span><b>Only customers I pick</b> — by email</span></label>
+          <label class="check"><input type="radio" name="audience" value="everyone" checked><span><b>Anyone with the code</b> — e.g. a TikTok live code</span></label>
+        </div>
+        <label id="kEmailsWrap" hidden>Customer emails <span class="hint">One per line. They need a MINOX account first.</span><textarea name="emails" rows="4" placeholder="ali@gmail.com&#10;siti@gmail.com"></textarea></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Which shirts</legend>
+        <div class="check-list" style="max-height:none">
+          <label class="check"><input type="radio" name="applies" value="all" checked><span>All shirts</span></label>
+          <label class="check"><input type="radio" name="applies" value="some"><span>Only the shirts I tick</span></label>
+        </div>
+        <div class="check-list" id="kProducts" hidden></div>
+      </fieldset>
+
+      <div class="row3">
+        <label>Uses per customer <span class="hint">1 = one-time</span><input name="uses_per_user" type="number" min="1" step="1" value="1" required></label>
+        <label>Total uses <span class="hint">Optional, all customers</span><input name="max_uses_total" type="number" min="1" step="1"></label>
+        <label>Max discount (RM) <span class="hint">Optional cap</span><input name="max_discount" type="number" min="0.01" step="0.01"></label>
+      </div>
+      <div class="row3">
+        <label>Minimum spend (RM) <span class="hint">Optional</span><input name="min_subtotal" type="number" min="0" step="0.01"></label>
+        <label>Starts <span class="hint">Optional</span><input name="starts_at" type="date"></label>
+        <label>Ends <span class="hint">Optional, last day</span><input name="ends_at" type="date"></label>
+      </div>
+      <p class="msg" id="kMsg" role="status"></p>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-danger" type="button" id="kDelete">Delete</button>
+      <div class="row"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-dark" type="submit" id="kSave">Save coupon</button></div>
+    </div>
   </form>
 </dialog>
 

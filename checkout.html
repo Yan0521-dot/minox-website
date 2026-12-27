@@ -58,8 +58,18 @@
     <aside class="panel summary" aria-label="Order summary">
       <h2>Your order</h2>
       <div id="sumLines"></div>
+      <div class="coupon-box">
+        <label class="sr-only" for="couponInput">Coupon code</label>
+        <div class="coupon-row">
+          <input id="couponInput" placeholder="Coupon code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30">
+          <button class="btn" type="button" id="applyCoupon">Apply</button>
+        </div>
+        <div class="my-coupons" id="myCoupons"></div>
+        <p class="msg" id="couponMsg" role="status"></p>
+      </div>
       <div class="totals mt">
         <div><span>Subtotal</span><span id="sumSub"></span></div>
+        <div class="discount" id="sumDiscRow" hidden><span id="sumDiscLabel">Discount</span><span id="sumDisc"></span></div>
         <div><span>Delivery</span><span id="sumShip"></span></div>
         <div class="grand"><span>Total</span><span id="sumTotal"></span></div>
       </div>

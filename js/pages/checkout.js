@@ -1,13 +1,14 @@
 /* Checkout: delivery address, payment method, order summary, place order. */
 (function () {
   const { config: cfg, api, ui } = MINOX;
-  const { $, esc, money, pic } = ui;
+  const { $, $$, esc, money, pic } = ui;
   ui.doodleBg();
   ui.demoBanner();
 
   const form = $('#checkoutForm');
   let settings = {};
   let lines = [];
+  let applied = null; // { coupon_code, discount_sen, percent_off, description }
 
   const stop = (html) => { $('#loading').hidden = true; $('#stop').hidden = false; $('#stop').innerHTML = `<div class="panel narrow" style="margin:0">${html}</div>`; };
 
@@ -22,7 +23,8 @@
   function renderSummary() {
     const ok = lines.filter((l) => l.ok);
     const sub = ok.reduce((t, l) => t + l.product.price_sen * l.qty, 0);
-    const ship = shipping(sub, form.state.value);
+    const disc = applied ? applied.discount_sen : 0;
+    const ship = shipping(sub - disc, form.state.value);
     $('#sumLines').innerHTML = lines.map((l) => (l.ok ? `
       <div class="sum-line">
         <div class="bag-pic">${pic(l.product)}</div>
@@ -32,7 +34,12 @@
       </div>` : `<div class="sum-line"><div></div><p class="small warn">An item is no longer available and will be removed.</p><span></span></div>`)).join('');
     $('#sumSub').textContent = money(sub);
     $('#sumShip').textContent = ship == null ? 'Choose your state' : ship === 0 ? 'Free' : money(ship);
-    $('#sumTotal').textContent = money(sub + (ship || 0));
+    $('#sumDiscRow').hidden = !applied;
+    if (applied) {
+      $('#sumDiscLabel').textContent = `Coupon ${applied.coupon_code} (${applied.percent_off}%)`;
+      $('#sumDisc').textContent = '− ' + money(disc);
+    }
+    $('#sumTotal').textContent = money(sub - disc + (ship || 0));
     const tooMany = ok.some((l) => l.qty > l.variant.stock);
     $('#placeBtn').disabled = !ok.length || tooMany;
   }
@@ -72,9 +79,56 @@
     $('#loading').hidden = true;
     form.hidden = false;
     renderSummary();
+    renderMyCoupons();
   }
 
   form.state.addEventListener('change', renderSummary);
+
+  /* --- Coupons --------------------------------------------------------------- */
+  const bagItems = () => api.cart.items().map((i) => ({ variantId: i.variantId, qty: i.qty }));
+  async function renderMyCoupons() {
+    try {
+      const mine = await api.coupons.mine();
+      $('#myCoupons').innerHTML = mine.length
+        ? '<p class="tiny muted">Your coupons</p>' + mine.map((c) => `<button type="button" class="coupon-chip" data-code="${esc(c.code)}"><b>${esc(c.code)}</b> · ${c.percent_off}% off${c.uses_left > 1 ? ` · ${c.uses_left} uses left` : ''}</button>`).join('')
+        : '';
+      // Use the best coupon straight away.
+      if (mine.length && !applied) applyCoupon(mine[0].code, true);
+    } catch (e) { /* coupons are optional */ }
+  }
+  async function applyCoupon(code, quiet) {
+    code = String(code || '').trim().toUpperCase();
+    const msg = $('#couponMsg');
+    msg.classList.remove('err');
+    if (!code) { applied = null; renderSummary(); msg.textContent = ''; return; }
+    $('#applyCoupon').disabled = true;
+    try {
+      applied = await api.coupons.preview(code, bagItems());
+      $('#couponInput').value = applied.coupon_code;
+      msg.textContent = `${applied.coupon_code} applied — you save ${money(applied.discount_sen)}.`;
+      $('#applyCoupon').textContent = 'Remove';
+      $('#applyCoupon').dataset.remove = '1';
+    } catch (e) {
+      applied = null;
+      if (!quiet) { msg.textContent = e.message; msg.classList.add('err'); }
+    } finally { $('#applyCoupon').disabled = false; }
+    $$('.coupon-chip').forEach((b) => b.setAttribute('aria-pressed', !!applied && b.dataset.code === applied.coupon_code));
+    renderSummary();
+  }
+  $('#applyCoupon').addEventListener('click', () => {
+    if ($('#applyCoupon').dataset.remove) {
+      delete $('#applyCoupon').dataset.remove;
+      $('#applyCoupon').textContent = 'Apply';
+      $('#couponInput').value = '';
+      applyCoupon('');
+      $$('.coupon-chip').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+      return;
+    }
+    applyCoupon($('#couponInput').value);
+  });
+  $('#couponInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(e.target.value); } });
+  $('#couponInput').addEventListener('input', () => { if ($('#applyCoupon').dataset.remove) { delete $('#applyCoupon').dataset.remove; $('#applyCoupon').textContent = 'Apply'; applied = null; renderSummary(); } });
+  $('#myCoupons').addEventListener('click', (e) => { const b = e.target.closest('[data-code]'); if (b) applyCoupon(b.dataset.code); });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -93,7 +147,7 @@
     msg.textContent = 'Placing your order…';
     try {
       const items = api.cart.items().map((i) => ({ variantId: i.variantId, qty: i.qty }));
-      const order = await api.orders.place({ items, shipping: shippingInfo, payment_method: f.get('payment') });
+      const order = await api.orders.place({ items, shipping: shippingInfo, payment_method: f.get('payment'), coupon_code: applied ? applied.coupon_code : null });
       const { note, ...address } = shippingInfo;
       api.local.set('address', address);
       api.cart.clear();

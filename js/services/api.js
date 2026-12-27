@@ -97,6 +97,7 @@ window.MINOX = window.MINOX || {};
         products: async () => [],
       },
       orders: { place: soon, mine: async () => [], cancel: soon },
+      coupons: { mine: async () => [], preview: soon },
       admin: null,
     };
   }
@@ -184,9 +185,11 @@ window.MINOX = window.MINOX || {};
     };
 
     const orders = {
-      async place({ items, shipping, payment_method }) {
+      async place({ items, shipping, payment_method, coupon_code }) {
         const { data, error } = await sb.rpc('place_order', {
           items: items.map((i) => ({ variant_id: i.variantId, qty: i.qty })), shipping, payment_method,
+          // Only sent when used, so checkout keeps working before supabase/coupons.sql is run.
+          ...(coupon_code ? { coupon_code } : {}),
         });
         if (error) fail(error);
         return Array.isArray(data) ? data[0] : data;
@@ -201,6 +204,21 @@ window.MINOX = window.MINOX || {};
       async cancel(id) {
         const { error } = await sb.rpc('cancel_order', { order_id: id });
         if (error) fail(error);
+      },
+    };
+
+    // Coupons on the customer's account, and checking a code against the bag.
+    const coupons = {
+      async mine() {
+        if (!(await user())) return [];
+        const { data, error } = await sb.rpc('my_coupons');
+        if (error) fail(error);
+        return data;
+      },
+      async preview(code, items) {
+        const { data, error } = await sb.rpc('preview_coupon', { code, items: items.map((i) => ({ variant_id: i.variantId, qty: i.qty })) });
+        if (error) fail(error);
+        return Array.isArray(data) ? data[0] : data;
       },
     };
 
@@ -277,13 +295,91 @@ window.MINOX = window.MINOX || {};
         const { error } = await sb.from('admin_emails').insert({ email: email.trim().toLowerCase() });
         if (error) fail(/duplicate/.test(error.message) ? 'That email is already an admin.' : error);
       },
+      async coupons() {
+        const { data, error } = await sb.from('coupons')
+          .select('*, products:coupon_products(product_id), assigned:coupon_assignments(user_id), used:coupon_redemptions(id)')
+          .order('created_at', { ascending: false });
+        if (error) fail(error);
+        // Emails of customers picked for "assigned" coupons.
+        const ids = [...new Set(data.filter((c) => c.audience === 'assigned').flatMap((c) => c.assigned.map((a) => a.user_id)))];
+        let emails = {};
+        if (ids.length) {
+          const { data: ps, error: e2 } = await sb.from('profiles').select('id, email').in('id', ids);
+          if (e2) fail(e2);
+          emails = Object.fromEntries(ps.map((p) => [p.id, p.email]));
+        }
+        return data.map((c) => ({
+          ...c,
+          product_ids: c.products.map((x) => x.product_id),
+          emails: c.audience === 'assigned' ? c.assigned.map((a) => emails[a.user_id]).filter(Boolean) : [],
+          holders: c.assigned.length,
+          uses: c.used.length,
+        }));
+      },
+      // productIds: shirts it applies to (when not all). emails: customers (when audience is 'assigned').
+      // Returns { coupon, unknown: [emails with no account yet] }.
+      async saveCoupon(c, { productIds = [], emails = [] } = {}) {
+        const row = {
+          code: c.code, description: c.description || null, percent_off: c.percent_off,
+          max_discount_sen: c.max_discount_sen ?? null, min_subtotal_sen: c.min_subtotal_sen ?? null,
+          audience: c.audience, applies_to_all: c.applies_to_all, uses_per_user: c.uses_per_user,
+          max_uses_total: c.max_uses_total ?? null, starts_at: c.starts_at || null, ends_at: c.ends_at || null, active: c.active,
+        };
+        const q = c.id ? sb.from('coupons').update(row).eq('id', c.id) : sb.from('coupons').insert(row);
+        const { data: saved, error } = await q.select().single();
+        if (error) fail(/duplicate key/.test(error.message) ? 'Another coupon already uses that code.' : /coupons_code_check/.test(error.message) ? 'Codes use 3–30 letters, numbers, - or _ (no spaces).' : error);
+
+        const { error: e1 } = await sb.from('coupon_products').delete().eq('coupon_id', saved.id);
+        if (e1) fail(e1);
+        if (!saved.applies_to_all && productIds.length) {
+          const { error: e2 } = await sb.from('coupon_products').insert(productIds.map((product_id) => ({ coupon_id: saved.id, product_id })));
+          if (e2) fail(e2);
+        }
+
+        let unknown = [];
+        if (saved.audience === 'assigned') {
+          const wanted = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))];
+          let found = [];
+          if (wanted.length) {
+            const { data: ps, error: e3 } = await sb.from('profiles').select('id, email').in('email', wanted);
+            if (e3) fail(e3);
+            found = ps;
+          }
+          unknown = wanted.filter((e) => !found.some((p) => p.email === e));
+          const keep = found.map((p) => p.id);
+          let del = sb.from('coupon_assignments').delete().eq('coupon_id', saved.id);
+          if (keep.length) del = del.not('user_id', 'in', `(${keep.join(',')})`);
+          const { error: e4 } = await del;
+          if (e4) fail(e4);
+          if (keep.length) {
+            const { error: e5 } = await sb.from('coupon_assignments').upsert(keep.map((user_id) => ({ coupon_id: saved.id, user_id })), { onConflict: 'coupon_id,user_id', ignoreDuplicates: true });
+            if (e5) fail(e5);
+          }
+        }
+        return { coupon: saved, unknown };
+      },
+      async deleteCoupon(id) {
+        const { error } = await sb.from('coupons').delete().eq('id', id);
+        if (error) fail(error);
+      },
+      // From the shirt editor: which "selected shirts" coupons include this shirt.
+      async setProductCoupons(productId, couponIds) {
+        let del = sb.from('coupon_products').delete().eq('product_id', productId);
+        if (couponIds.length) del = del.not('coupon_id', 'in', `(${couponIds.join(',')})`);
+        const { error } = await del;
+        if (error) fail(error);
+        if (couponIds.length) {
+          const { error: e2 } = await sb.from('coupon_products').upsert(couponIds.map((coupon_id) => ({ coupon_id, product_id: productId })), { onConflict: 'coupon_id,product_id', ignoreDuplicates: true });
+          if (e2) fail(e2);
+        }
+      },
       async removeAdminEmail(email) {
         const { error } = await sb.from('admin_emails').delete().eq('email', email);
         if (error) fail(error);
       },
     };
 
-    return { auth, shop, orders, admin, client: sb };
+    return { auth, shop, orders, coupons, admin, client: sb };
   }
 
   let impl;

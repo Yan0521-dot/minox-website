@@ -11,6 +11,7 @@
   let products = [];
   let collections = [];
   let orders = [];
+  let coupons = [];
   let settings = {};
   let orderFilter = 'todo';
   let productFilter = '';
@@ -26,6 +27,7 @@
   function view(name) {
     $$('.side [data-view]').forEach((b) => b.setAttribute('aria-current', b.dataset.view === name));
     $$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== name));
+    $$('dialog[open]').forEach((d) => d.close());
     history.replaceState(null, '', '#' + name);
     if (name === 'orders') loadOrders();
     window.scrollTo(0, 0);
@@ -39,6 +41,12 @@
     renderProducts();
     renderCollections();
     renderSettings();
+    await loadCoupons();
+  }
+  async function loadCoupons() {
+    try { coupons = await A.coupons(); }
+    catch (e) { coupons = []; toast(e.message); }
+    renderCoupons();
   }
   async function loadOrders() {
     try { orders = await A.orders(); }
@@ -136,6 +144,7 @@
     setMsg($('#pMsg'), '');
     renderPhotos();
     renderSizes();
+    renderProductCoupons(p);
     openDlg(pDlg);
   }
   $('#newProduct').addEventListener('click', () => openProduct(null));
@@ -208,6 +217,8 @@
         if (editing.id || !/link name/.test(err.message)) throw err;
         saved = await A.saveProduct({ ...row, slug: row.slug + '-' + Date.now().toString(36).slice(-4) }, editing.variants);
       }
+      const picked = $$('[data-pcoupon]', pDlg).filter((el) => el.checked).map((el) => el.dataset.pcoupon);
+      await A.setProductCoupons(saved.id, picked);
       pDlg.close();
       toast(`${saved.name} saved${saved.status === 'live' ? ' — it is live in the shop' : ''}.`);
       await loadCatalog();
@@ -220,6 +231,121 @@
     if (!confirm('Delete this shirt for good? Past orders keep their details.\n\nTip: choose “Archived” instead to just hide it.')) return;
     try { await A.deleteProduct(editing.id); pDlg.close(); toast('Shirt deleted.'); await loadCatalog(); renderOverview(); }
     catch (err) { setMsg($('#pMsg'), err.message, true); }
+  });
+
+  function renderProductCoupons(p) {
+    const box = $('#pCoupons');
+    if (!coupons.length) { box.innerHTML = '<p class="small muted">No coupons yet. Add them in <a href="#" data-go="coupons" style="text-decoration:underline">Coupons</a>.</p>'; return; }
+    box.innerHTML = coupons.map((c) => c.applies_to_all
+      ? `<label class="check" title="This coupon works on every shirt. Change it in Coupons."><input type="checkbox" checked disabled><span><b>${esc(c.code)}</b> · ${c.percent_off}% · all shirts${c.active ? '' : ' (off)'}</span></label>`
+      : `<label class="check"><input type="checkbox" data-pcoupon="${esc(c.id)}" ${p && c.product_ids.includes(p.id) ? 'checked' : ''}><span><b>${esc(c.code)}</b> · ${c.percent_off}%${c.active ? '' : ' (off)'}</span></label>`).join('');
+  }
+
+  /* --- Coupons ------------------------------------------------------------------ */
+  const kDlg = $('#couponDlg');
+  const kForm = $('#couponForm');
+  let editingK = null;
+  const WHO = { new_signup: 'New sign-ups', assigned: 'Picked customers', everyone: 'Anyone with code' };
+  const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-CA') : ''); // yyyy-mm-dd in local time
+  function couponState(c) {
+    const t = new Date();
+    if (!c.active) return ['Off', 'cancelled'];
+    if (c.ends_at && new Date(c.ends_at) <= t) return ['Ended', 'cancelled'];
+    if (c.starts_at && new Date(c.starts_at) > t) return ['Starts ' + date(c.starts_at), 'pending_payment'];
+    if (c.max_uses_total && c.uses >= c.max_uses_total) return ['Used up', 'cancelled'];
+    return ['Active', 'delivered'];
+  }
+  function renderCoupons() {
+    $('#couponRows').innerHTML = coupons.length ? coupons.map((c) => {
+      const [label, cls] = couponState(c);
+      const extra = [c.max_discount_sen ? 'max ' + money(c.max_discount_sen) : '', c.min_subtotal_sen ? 'min. spend ' + money(c.min_subtotal_sen) : ''].filter(Boolean).join(' · ');
+      return `<tr data-coupon="${esc(c.id)}">
+        <td><b><a href="#" style="text-decoration:underline">${esc(c.code)}</a></b>${c.description ? `<br><span class="small muted">${esc(c.description)}</span>` : ''}</td>
+        <td><b>${c.percent_off}%</b>${extra ? `<br><span class="small muted">${extra}</span>` : ''}</td>
+        <td>${WHO[c.audience]}${c.audience === 'assigned' ? `<br><span class="small muted">${c.holders} customer(s)</span>` : ''}</td>
+        <td>${c.applies_to_all ? 'All' : c.product_ids.length + ' shirt(s)'}</td>
+        <td>${c.uses}${c.max_uses_total ? ' / ' + c.max_uses_total : ''}<br><span class="small muted">${c.uses_per_user === 1 ? 'one-time' : c.uses_per_user + '× each'}</span></td>
+        <td><span class="badge s-${cls}">${esc(label)}</span>${c.ends_at ? `<br><span class="small muted">until ${date(c.ends_at)}</span>` : ''}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="6" class="empty-note">No coupons yet.</td></tr>';
+  }
+  function syncCouponForm() {
+    $('#kEmailsWrap').hidden = kForm.audience.value !== 'assigned';
+    $('#kProducts').hidden = kForm.applies.value !== 'some';
+  }
+  function openCoupon(c) {
+    editingK = c;
+    kForm.reset();
+    $('#kTitle').textContent = c ? 'Edit coupon' : 'Add a coupon';
+    const chosen = c ? c.product_ids : [];
+    $('#kProducts').innerHTML = products.length
+      ? products.map((p) => `<label class="check"><input type="checkbox" data-kproduct="${esc(p.id)}" ${chosen.includes(p.id) ? 'checked' : ''}><span>${esc(p.name)}${p.colour ? ' — ' + esc(p.colour) : ''}${p.status === 'live' ? '' : ` <span class="muted">(${esc(p.status)})</span>`}</span></label>`).join('')
+      : '<p class="small muted">No shirts yet.</p>';
+    if (c) {
+      const f = kForm;
+      f.code.value = c.code; f.percent_off.value = c.percent_off; f.active.checked = c.active; f.description.value = c.description || '';
+      f.audience.value = c.audience; f.applies.value = c.applies_to_all ? 'all' : 'some';
+      f.emails.value = (c.emails || []).join('\n');
+      f.uses_per_user.value = c.uses_per_user; f.max_uses_total.value = c.max_uses_total || '';
+      f.max_discount.value = rm(c.max_discount_sen); f.min_subtotal.value = rm(c.min_subtotal_sen);
+      f.starts_at.value = day(c.starts_at);
+      // ends_at is stored as the moment after the last day; show the last day.
+      f.ends_at.value = c.ends_at ? day(new Date(new Date(c.ends_at).getTime() - 1)) : '';
+    }
+    $('#kDelete').hidden = !c;
+    setMsg($('#kMsg'), '');
+    syncCouponForm();
+    openDlg(kDlg);
+  }
+  kForm.addEventListener('change', syncCouponForm);
+  $('#newCoupon').addEventListener('click', () => openCoupon(null));
+  $('#couponRows').addEventListener('click', (e) => {
+    const r = e.target.closest('[data-coupon]');
+    if (!r) return;
+    e.preventDefault();
+    openCoupon(coupons.find((c) => c.id === r.dataset.coupon));
+  });
+  kForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = kForm;
+    const code = f.code.value.trim().toUpperCase().replace(/\s+/g, '');
+    if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return setMsg($('#kMsg'), 'Codes use 3–30 letters, numbers, - or _ (no spaces).', true);
+    const pct = parseInt(f.percent_off.value, 10);
+    if (!(pct >= 1 && pct <= 100)) return setMsg($('#kMsg'), 'Discount must be between 1% and 100%.', true);
+    const some = f.applies.value === 'some';
+    const productIds = $$('[data-kproduct]', kDlg).filter((el) => el.checked).map((el) => el.dataset.kproduct);
+    if (some && !productIds.length) return setMsg($('#kMsg'), 'Tick at least one shirt, or choose “All shirts”.', true);
+    const emails = f.emails.value.split(/[\s,;]+/).filter(Boolean);
+    if (f.audience.value === 'assigned' && !emails.length) return setMsg($('#kMsg'), 'Add at least one customer email.', true);
+    const starts = f.starts_at.value ? new Date(f.starts_at.value + 'T00:00:00') : null;
+    const ends = f.ends_at.value ? new Date(f.ends_at.value + 'T00:00:00') : null;
+    if (ends) ends.setDate(ends.getDate() + 1); // valid through the whole last day
+    if (starts && ends && ends <= starts) return setMsg($('#kMsg'), 'The end date must be after the start date.', true);
+    const row = {
+      id: editingK && editingK.id, code, percent_off: pct, active: f.active.checked, description: f.description.value.trim(),
+      audience: f.audience.value, applies_to_all: !some, uses_per_user: Math.max(1, parseInt(f.uses_per_user.value, 10) || 1),
+      max_uses_total: parseInt(f.max_uses_total.value, 10) || null, max_discount_sen: toSen(f.max_discount.value), min_subtotal_sen: toSen(f.min_subtotal.value),
+      starts_at: starts ? starts.toISOString() : null, ends_at: ends ? ends.toISOString() : null,
+    };
+    $('#kSave').disabled = true;
+    setMsg($('#kMsg'), 'Saving…');
+    try {
+      const { coupon, unknown } = await A.saveCoupon(row, { productIds, emails });
+      await loadCoupons();
+      if (unknown.length) {
+        editingK = coupons.find((c) => c.id === coupon.id);
+        setMsg($('#kMsg'), `Saved. No account yet for: ${unknown.join(', ')}. Ask them to sign up first, then save again.`, true);
+      } else {
+        kDlg.close();
+        toast(`${coupon.code} saved.`);
+      }
+    } catch (err) { setMsg($('#kMsg'), err.message, true); }
+    finally { $('#kSave').disabled = false; }
+  });
+  $('#kDelete').addEventListener('click', async () => {
+    if (!confirm(`Delete ${editingK.code}? Customers who have it lose it. Past orders keep their discount.\n\nTip: untick “Active” instead to just pause it.`)) return;
+    try { await A.deleteCoupon(editingK.id); kDlg.close(); toast('Coupon deleted.'); await loadCoupons(); }
+    catch (err) { setMsg($('#kMsg'), err.message, true); }
   });
 
   /* --- Collections ------------------------------------------------------------- */
@@ -301,6 +427,7 @@
           <div class="items" style="margin-top:8px">${o.items.map((i) => `<div class="item"><span>${i.qty} × ${esc(i.product_name)}${i.colour ? ' — ' + esc(i.colour) : ''} <b>(${esc(i.size)})</b></span><span>${money(i.unit_price_sen * i.qty)}</span></div>`).join('')}</div>
           <div class="totals mt">
             <div><span>Subtotal</span><span>${money(o.subtotal_sen)}</span></div>
+            ${o.discount_sen ? `<div class="discount"><span>Coupon ${esc(o.coupon_code || '')}</span><span>− ${money(o.discount_sen)}</span></div>` : ''}
             <div><span>Delivery</span><span>${money(o.shipping_sen)}</span></div>
             <div class="grand"><span>Total</span><span>${money(o.total_sen)}</span></div>
           </div>
@@ -449,11 +576,11 @@
     $('#loading').hidden = true;
     $('#adminApp').hidden = false;
     const start = location.hash.slice(1);
-    view(['overview', 'products', 'collections', 'orders', 'settings'].includes(start) ? start : 'overview');
+    view(['overview', 'products', 'collections', 'coupons', 'orders', 'settings'].includes(start) ? start : 'overview');
   }
   window.addEventListener('hashchange', () => {
     const v = location.hash.slice(1);
-    if (!$('#adminApp').hidden && ['overview', 'products', 'collections', 'orders', 'settings'].includes(v)) view(v);
+    if (!$('#adminApp').hidden && ['overview', 'products', 'collections', 'coupons', 'orders', 'settings'].includes(v)) view(v);
   });
   api.auth.onChange((event) => { if (event === 'SIGNED_OUT') location.href = 'account.html'; });
   start();
