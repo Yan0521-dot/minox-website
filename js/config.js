@@ -38,7 +38,7 @@ MINOX.config = {
     SHOW: true,          // false = never show the pop-up
     percent: 20,
     delaySeconds: 4,     // wait this long after the page opens
-    snoozeDays: 3,       // after "Maybe later" or ×, stay hidden this many days
+    snoozeMinutes: 3,    // after "Maybe later" or ×, stay hidden this many minutes
   },
 
   backend: {

@@ -356,33 +356,39 @@
 
   /* --- Sign-up offer pop-up --------------------------------------------------
      Only for visitors who are not logged in, and only where sign-up works
-     (not in "offline" mode). "Maybe later" or × hides it for a few days. */
+     (not in "offline" mode). "Maybe later" or × hides it for a few minutes,
+     then it comes back, even without reloading the page. */
   function signupOffer() {
     const o = cfg.signupOffer || {};
     const box = $('#offer');
     const KEY = 'minox.offer.closed';
     if (!o.SHOW || !box || api.mode === 'offline') return;
-    const closed = Number(api.local.get(KEY, 0)) || 0;
-    if (Date.now() - closed < (o.snoozeDays ?? 3) * 864e5) return;
+    const snooze = (o.snoozeMinutes ?? 3) * 6e4;
     $('#offerPct').textContent = $('#offerPct2').textContent = o.percent ?? 20;
-    const hide = () => {
-      box.classList.remove('in');
-      setTimeout(() => (box.hidden = true), 350);
-      api.local.set(KEY, Date.now());
-    };
-    $$('[data-offer-close]', box).forEach((b) => b.addEventListener('click', hide));
-    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
-    // Don't pop up over an open panel (team, news, bag…); try again a little later.
-    const show = () => {
-      if ($('dialog[open]')) return setTimeout(show, 2500);
+    let timer = null;
+    const later = (ms) => { clearTimeout(timer); timer = setTimeout(show, ms); };
+    // Don't pop up over an open panel (team, news, bag…), or while the visitor snoozed it.
+    function show() {
+      const left = snooze - (Date.now() - (Number(api.local.get(KEY, 0)) || 0));
+      if (left > 0) return later(left + 500);
+      if ($('dialog[open]')) return later(2500);
       api.auth.user().then((u) => {
-        if (u) return;
+        if (u) return; // logged in (maybe in another tab): never show
         box.hidden = false;
         requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('in')));
       }).catch(() => {});
-    };
-    setTimeout(show, (o.delaySeconds ?? 4) * 1000);
+    }
+    function hide() {
+      box.classList.remove('in');
+      setTimeout(() => (box.hidden = true), 350);
+      api.local.set(KEY, Date.now());
+      later(snooze + 500);
+    }
+    $$('[data-offer-close]', box).forEach((b) => b.addEventListener('click', hide));
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+    later((o.delaySeconds ?? 4) * 1000);
   }
+
 
   loadShop();
 })();
