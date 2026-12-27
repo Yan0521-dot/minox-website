@@ -264,6 +264,19 @@
   <img class="wordmark" src="assets/img/logo-black.svg" alt="" aria-hidden="true">
 </footer>
 
+<!-- ============ SIGN-UP OFFER POP-UP (only for visitors who are not logged in) ============ -->
+<aside class="offer" id="offer" role="dialog" aria-labelledby="offerTitle" aria-describedby="offerText" hidden>
+  <button class="offer-x" type="button" data-offer-close aria-label="Close">×</button>
+  <p class="tiny offer-kicker">Members only · Free to join</p>
+  <h2 id="offerTitle">Sign up &amp; get <span class="offer-pct"><span id="offerPct">20</span>% off</span></h2>
+  <p id="offerText">Create a free MINOX account and a one-time <b><span id="offerPct2">20</span>% coupon</b> lands in it, ready for your first order.</p>
+  <div class="offer-cta">
+    <a class="pill offer-go" href="account.html?tab=signup" id="offerGo">Sign up free</a>
+    <button class="offer-later" type="button" data-offer-close>Maybe later</button>
+  </div>
+  <p class="offer-login">Already a member? <a href="account.html">Log in</a></p>
+</aside>
+
 <!-- ============ COLLABS PANEL: "Something big is coming" ============ -->
 <dialog class="soon" id="soonDlg" aria-labelledby="soonTitle">
   <button class="close" data-close aria-label="Close">×</button>

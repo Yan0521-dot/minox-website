@@ -173,6 +173,11 @@
       show('authView');
       if (api.mode === 'offline') { $('#offlineNote').hidden = false; $('#authPanel').hidden = true; $('#authLead').hidden = true; }
       if (safeNext === 'checkout.html') $('#authLead').textContent = 'Log in or create an account to check out. It takes a minute.';
+      if (params.get('tab') === 'signup') {
+        tab('signup');
+        const pct = (cfg.signupOffer || {}).percent;
+        if (pct && api.mode !== 'offline') $('#authLead').textContent = `Create your free account — your ${pct}% welcome coupon is added automatically.`;
+      }
       if (api.mode === 'demo') setMsg($('#authMsg'), `Demo: sign up with ${cfg.adminEmail} to try the admin page, or any other email to shop as a customer.`);
       return;
     }

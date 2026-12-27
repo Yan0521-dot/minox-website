@@ -32,6 +32,15 @@ MINOX.config = {
     // Opening the shop is a switch in the admin page (Settings → Shop open), not here.
   },
 
+  // Pop-up on the main page inviting visitors who are not logged in to sign up.
+  // Keep `percent` in step with the WELCOME20 coupon in Admin → Coupons.
+  signupOffer: {
+    SHOW: true,          // false = never show the pop-up
+    percent: 20,
+    delaySeconds: 4,     // wait this long after the page opens
+    snoozeDays: 3,       // after "Maybe later" or ×, stay hidden this many days
+  },
+
   backend: {
     // Supabase project → Project Settings → API. Both values are safe to publish:
     // the database rules in supabase/schema.sql decide what each visitor may do.

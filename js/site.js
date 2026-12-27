@@ -351,7 +351,38 @@
   // The account icon gets a dot when signed in.
   api.auth.user().then((u) => {
     if (u) { $('#accountBtn').classList.add('signed'); $('#accountBtn').setAttribute('aria-label', 'My account'); }
+    else signupOffer();
   }).catch(() => {});
+
+  /* --- Sign-up offer pop-up --------------------------------------------------
+     Only for visitors who are not logged in, and only where sign-up works
+     (not in "offline" mode). "Maybe later" or × hides it for a few days. */
+  function signupOffer() {
+    const o = cfg.signupOffer || {};
+    const box = $('#offer');
+    const KEY = 'minox.offer.closed';
+    if (!o.SHOW || !box || api.mode === 'offline') return;
+    const closed = Number(api.local.get(KEY, 0)) || 0;
+    if (Date.now() - closed < (o.snoozeDays ?? 3) * 864e5) return;
+    $('#offerPct').textContent = $('#offerPct2').textContent = o.percent ?? 20;
+    const hide = () => {
+      box.classList.remove('in');
+      setTimeout(() => (box.hidden = true), 350);
+      api.local.set(KEY, Date.now());
+    };
+    $$('[data-offer-close]', box).forEach((b) => b.addEventListener('click', hide));
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+    // Don't pop up over an open panel (team, news, bag…); try again a little later.
+    const show = () => {
+      if ($('dialog[open]')) return setTimeout(show, 2500);
+      api.auth.user().then((u) => {
+        if (u) return;
+        box.hidden = false;
+        requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('in')));
+      }).catch(() => {});
+    };
+    setTimeout(show, (o.delaySeconds ?? 4) * 1000);
+  }
 
   loadShop();
 })();
