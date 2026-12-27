@@ -415,17 +415,21 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
       return later([...(db().announcements || [])].reverse());
     },
     // Demo: nothing is emailed; the announcement is recorded as if it was sent.
-    async sendBlast({ subject, body, link_url, link_label }) {
+    async sendBlast({ subject, body, link_url, link_label, email = true, inApp = true }) {
       needAdmin();
       if (!String(subject || '').trim() || !String(body || '').trim()) no('Add a subject and a message.');
       if (link_url && !/^https?:\/\//.test(link_url)) no('The button link must start with https://');
       return later(write((d) => {
-        const n = d.profiles.filter((p) => p.news_opt_in).length;
-        if (!n) no('Nobody has signed up for announcements yet.');
+        const n = email ? d.profiles.filter((p) => p.news_opt_in).length : 0;
+        if (email && !n) no('Nobody has signed up for announcements yet.');
         d.announcements = d.announcements || [];
-        d.announcements.push({ id: uid(), subject, body, link_url: link_url || null, link_label: link_label || null, status: 'sent', recipients: n, sent: n, error: null, created_at: now(), sent_at: now() });
-        return { sent: n, failed: 0, recipients: n, status: 'sent' };
+        d.announcements.push({ id: uid(), subject, body, link_url: link_url || null, link_label: link_label || null, status: 'sent', recipients: n, sent: n, error: null, created_at: now(), sent_at: now(), in_app_from: inApp ? now() : null });
+        return { sent: n, failed: 0, recipients: n, status: 'sent', popupOnly: !email };
       }));
+    },
+    async setPopup(id, on) {
+      needAdmin();
+      write((d) => { const a = (d.announcements || []).find((x) => x.id === id); if (a) a.in_app_from = on ? now() : null; });
     },
     async deleteAnnouncement(id) {
       needAdmin();
@@ -442,5 +446,16 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
     async resetDemo() { local.set(KEY, seed()); local.set('demo.session', null); changed('SIGNED_OUT'); },
   };
 
-  return { auth, shop, orders, coupons, admin };
+  const news = {
+    async latest() {
+      if (!me()) return null;
+      const month = Date.now() - 30 * 864e5;
+      const list = (db().announcements || []).filter((a) => a.in_app_from && a.status !== 'draft' && new Date(a.in_app_from).getTime() > month);
+      list.sort((a, c) => new Date(c.in_app_from) - new Date(a.in_app_from));
+      const a = list[0];
+      return later(a ? { id: a.id, subject: a.subject, body: a.body, link_url: a.link_url, link_label: a.link_label, published_at: a.in_app_from } : null);
+    },
+  };
+
+  return { auth, shop, orders, coupons, news, admin };
 };

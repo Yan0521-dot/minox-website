@@ -484,3 +484,12 @@ button.card-img { position: relative; width: 100%; border: 0; cursor: pointer; o
 .offer-login a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 600px) { .offer { left: 16px; right: 16px; bottom: 16px; width: auto; } }
 @media (prefers-reduced-motion: reduce) { .offer { transition: none; } }
+
+/* Announcement pop-up (logged-in customers) */
+.ann { width: min(420px, calc(100vw - 32px)); }
+.ann .offer-kicker { display: flex; align-items: center; gap: 8px; padding-right: 36px; }
+.ann h2 { font-size: clamp(22px, 2.6vw, 28px); }
+.ann-body { max-height: 38vh; overflow: auto; display: grid; gap: 10px; }
+.ann-body p { margin: 0; }
+.ann .offer-go[hidden] { display: none; }
+.ann .offer-later { margin-left: auto; }

@@ -277,6 +277,18 @@
   <p class="offer-login">Already a member? <a href="account.html">Log in</a></p>
 </aside>
 
+<!-- ============ ANNOUNCEMENT POP-UP (only for logged-in customers) ============ -->
+<aside class="offer ann" id="ann" role="dialog" aria-labelledby="annTitle" hidden>
+  <button class="offer-x" type="button" data-ann-close aria-label="Close">×</button>
+  <p class="tiny offer-kicker"><span class="soon-dot" aria-hidden="true"></span><span id="annWhen">Announcement</span></p>
+  <h2 id="annTitle"></h2>
+  <div class="ann-body" id="annBody"></div>
+  <div class="offer-cta">
+    <a class="pill offer-go" id="annGo" hidden></a>
+    <button class="offer-later" type="button" data-ann-close>Got it</button>
+  </div>
+</aside>
+
 <!-- ============ COLLABS PANEL: "Something big is coming" ============ -->
 <dialog class="soon" id="soonDlg" aria-labelledby="soonTitle">
   <button class="close" data-close aria-label="Close">×</button>

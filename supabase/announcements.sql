@@ -76,3 +76,25 @@ grant select, insert, update, delete on public.announcements to authenticated;
 drop policy if exists "admins manage announcements" on public.announcements;
 create policy "admins manage announcements" on public.announcements for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
+
+-- -----------------------------------------------------------------------------
+-- Pop-up on the website for logged-in customers.
+-- in_app_from: when the pop-up started (null = email only / pop-up removed).
+-- Customers read it only through latest_announcement(), which returns the
+-- public fields (never the error log or who sent it).
+-- -----------------------------------------------------------------------------
+alter table public.announcements add column if not exists in_app_from timestamptz;
+
+create or replace function public.latest_announcement()
+returns table (id uuid, subject text, body text, link_url text, link_label text, published_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select a.id, a.subject, a.body, a.link_url, a.link_label, a.in_app_from
+    from public.announcements a
+   where a.in_app_from is not null
+     and a.in_app_from > now() - interval '30 days'
+     and a.status <> 'draft'
+   order by a.in_app_from desc
+   limit 1;
+$$;
+revoke all on function public.latest_announcement() from public, anon;
+grant execute on function public.latest_announcement() to authenticated;

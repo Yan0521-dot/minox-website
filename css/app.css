@@ -219,3 +219,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .home-addr { display: grid; gap: 14px; border: 1px solid var(--line); padding: 16px; margin: 4px 0; }
 .home-addr legend { padding: 0 6px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
 .home-addr legend .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+.send-to { display: grid; gap: 4px; border: 1px solid var(--line); padding: 12px 14px; }
+.send-to legend { padding: 0 6px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
+.blast-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }

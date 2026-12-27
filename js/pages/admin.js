@@ -356,6 +356,7 @@
     try {
       const [s, h] = await Promise.all([A.subscribers(), A.announcements()]);
       subs = s;
+      blastList = h;
       renderBlast(h);
     } catch (e) { setMsg($('#blastMsg'), e.message, true); }
   }
@@ -366,16 +367,39 @@
       : 'Nobody yet. Customers join by ticking “Email me announcements” at sign-up, by pressing Notify me, or in My details.';
     $('#subList').innerHTML = subs.slice(0, 200).map((p) => `<div class="item"><span>${esc(p.email)}</span><span class="small muted">${p.news_opt_in_at ? date(p.news_opt_in_at) : ''}</span></div>`).join('');
     $('#copySubs').hidden = !subs.length;
-    $('#blastSend').textContent = subs.length ? `Send to ${subs.length}` : 'Send blast';
+    $('#emailCount').textContent = subs.length;
+    if (!subs.length) bForm.email.checked = false;
+    bForm.email.disabled = !subs.length;
+    syncSend();
     $('#blastHistory').innerHTML = history.length ? `<div class="items">${history.map((a) => `
       <div class="item blast-row">
         <span><b>${esc(a.subject)}</b><br><span class="small muted">${date(a.sent_at || a.created_at, true)}${a.error ? ' · ' + esc(a.error) : ''}</span></span>
-        <span class="badge s-${a.status === 'sent' ? 'delivered' : a.status === 'failed' ? 'cancelled' : 'pending_payment'}">${a.status === 'sent' ? `Sent to ${a.sent}` : a.status === 'sending' ? `Sending ${a.sent}/${a.recipients}` : a.status === 'failed' ? 'Not sent' : 'Draft'}</span>
+        <span class="blast-tags">
+          <span class="badge s-${a.status === 'sent' ? 'delivered' : a.status === 'failed' ? 'cancelled' : 'pending_payment'}">${a.status === 'sent' ? (a.recipients ? `Emailed ${a.sent}` : 'No email') : a.status === 'sending' ? `Sending ${a.sent}/${a.recipients}` : a.status === 'failed' ? 'Email not sent' : 'Draft'}</span>
+          ${popupLive(a) ? `<span class="badge s-shipped">Pop-up on</span><button class="link small" type="button" data-popoff="${esc(a.id)}">Turn off</button>` : ''}
+        </span>
       </div>`).join('')}</div>` : '<p class="small muted">No announcements sent yet.</p>';
   }
+  // The pop-up shows the newest live one for 30 days; older ones are replaced by it.
+  let blastList = [];
+  function popupLive(a) {
+    if (!a.in_app_from || a.status === 'draft' || Date.now() - new Date(a.in_app_from) > 30 * 864e5) return false;
+    const newest = blastList.filter((x) => x.in_app_from && x.status !== 'draft').sort((x, y) => new Date(y.in_app_from) - new Date(x.in_app_from))[0];
+    return newest && newest.id === a.id;
+  }
+  function syncSend() {
+    const e = bForm.email.checked, p = bForm.in_app.checked;
+    $('#blastSend').textContent = e && p ? `Email ${subs.length} + pop-up` : e ? `Email ${subs.length}` : p ? 'Post pop-up' : 'Send blast';
+  }
+  bForm.addEventListener('change', syncSend);
+  $('#blastHistory').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-popoff]');
+    if (!b) return;
+    try { await A.setPopup(b.dataset.popoff, false); toast('Pop-up turned off.'); loadBlast(); } catch (err) { toast(err.message); }
+  });
   function blastValues() {
     const f = bForm;
-    return { subject: f.subject.value.trim(), body: f.body.value.trim(), link_label: f.link_label.value.trim(), link_url: f.link_url.value.trim() };
+    return { subject: f.subject.value.trim(), body: f.body.value.trim(), link_label: f.link_label.value.trim(), link_url: f.link_url.value.trim(), email: f.email.checked, inApp: f.in_app.checked };
   }
   function previewHtml(a) {
     const paras = esc(a.body || 'Your message…').split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
@@ -393,13 +417,16 @@
     const a = blastValues();
     if (!a.subject || !a.body) return setMsg($('#blastMsg'), 'Add a subject and a message.', true);
     if (a.link_url && !/^https?:\/\//.test(a.link_url)) return setMsg($('#blastMsg'), 'The button link must start with https://', true);
-    if (!subs.length) return setMsg($('#blastMsg'), 'Nobody has signed up for announcements yet.', true);
-    if (!confirm(`Send “${a.subject}” to ${subs.length} subscriber(s) now?\n\nThis can’t be undone. Tip: press Preview first.`)) return;
+    if (!a.email && !a.inApp) return setMsg($('#blastMsg'), 'Tick email, pop-up, or both.', true);
+    if (a.email && !subs.length) return setMsg($('#blastMsg'), 'Nobody has signed up for announcement emails yet. Untick email to post only the pop-up.', true);
+    const what = [a.email ? `email it to ${subs.length} subscriber(s)` : '', a.inApp ? 'show it as a pop-up to logged-in customers' : ''].filter(Boolean).join(' and ');
+    if (!confirm(`“${a.subject}”\n\nThis will ${what}. Go ahead?\n\nTip: press Preview first.`)) return;
     $('#blastSend').disabled = true;
-    setMsg($('#blastMsg'), `Sending to ${subs.length}… keep this page open.`);
+    setMsg($('#blastMsg'), a.email ? `Sending to ${subs.length}… keep this page open.` : 'Posting…');
     try {
       const r = await A.sendBlast(a);
-      setMsg($('#blastMsg'), `Sent to ${r.sent} of ${r.recipients}.${r.failed ? ` ${r.failed} could not be sent — see Sent for details.` : ''}${api.mode === 'demo' ? ' (Demo: no real emails were sent.)' : ''}`, !!r.failed);
+      const parts = [r.popupOnly ? '' : `Emailed ${r.sent} of ${r.recipients}.`, a.inApp ? 'The pop-up is live for logged-in customers.' : ''];
+      setMsg($('#blastMsg'), `${parts.filter(Boolean).join(' ')}${r.failed ? ` ${r.failed} email(s) could not be sent — see Sent for details.` : ''}${api.mode === 'demo' && !r.popupOnly ? ' (Demo: no real emails were sent.)' : ''}`, !!r.failed);
       if (!r.failed) bForm.reset();
       toast('Blast sent.');
     } catch (err) { setMsg($('#blastMsg'), err.message, true); }

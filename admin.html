@@ -91,6 +91,11 @@
               <label>Button text <span class="hint">Optional</span><input name="link_label" maxlength="40" placeholder="Shop the drop"></label>
               <label>Button link <span class="hint">Optional</span><input name="link_url" type="url" placeholder="https://yan0521-dot.github.io/minox-website/#shop"></label>
             </div>
+            <fieldset class="send-to">
+              <legend>Send as</legend>
+              <label class="check"><input type="checkbox" name="email" checked><span>Email to <b id="emailCount">0</b> subscriber(s)</span></label>
+              <label class="check"><input type="checkbox" name="in_app" checked><span>Pop-up on the website for logged-in customers <span class="muted">(shows once each, for 30 days)</span></span></label>
+            </fieldset>
             <div class="row">
               <button class="btn btn-dark" type="submit" id="blastSend">Send blast</button>
               <button class="btn" type="button" id="blastPreviewBtn">Preview</button>

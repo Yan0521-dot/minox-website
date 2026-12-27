@@ -350,9 +350,36 @@
 
   // The account icon gets a dot when signed in.
   api.auth.user().then((u) => {
-    if (u) { $('#accountBtn').classList.add('signed'); $('#accountBtn').setAttribute('aria-label', 'My account'); }
+    if (u) { $('#accountBtn').classList.add('signed'); $('#accountBtn').setAttribute('aria-label', 'My account'); announcement(u); }
     else signupOffer();
   }).catch(() => {});
+
+  /* --- Announcement pop-up (logged-in customers) -----------------------------
+     Shows the newest announcement posted in Admin → Blast, once per account on
+     this device. Visitors who aren't logged in get the sign-up offer instead. */
+  async function announcement(u) {
+    const box = $('#ann');
+    if (!box || !api.news) return;
+    let a = null;
+    try { a = await api.news.latest(); } catch (e) { return; }
+    const KEY = 'ann.seen.' + u.id;
+    if (!a || api.local.get(KEY, '') === a.id) return;
+    $('#annTitle').textContent = a.subject;
+    $('#annWhen').textContent = 'Announcement · ' + MINOX.ui.date(a.published_at);
+    $('#annBody').innerHTML = esc(a.body).split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+    const go = $('#annGo');
+    if (a.link_url) { go.hidden = false; go.href = a.link_url; go.textContent = a.link_label || 'Take a look'; }
+    const hide = () => { box.classList.remove('in'); setTimeout(() => (box.hidden = true), 350); api.local.set(KEY, a.id); };
+    $$('[data-ann-close]', box).forEach((b) => b.addEventListener('click', hide));
+    go.addEventListener('click', () => api.local.set(KEY, a.id));
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+    const show = () => {
+      if ($('dialog[open]')) return setTimeout(show, 2500);
+      box.hidden = false;
+      requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('in')));
+    };
+    setTimeout(show, 1800);
+  }
 
   /* --- Sign-up offer pop-up --------------------------------------------------
      Only for visitors who are not logged in, and only where sign-up works

@@ -98,6 +98,7 @@ window.MINOX = window.MINOX || {};
       },
       orders: { place: soon, mine: async () => [], cancel: soon },
       coupons: { mine: async () => [], preview: soon },
+      news: { latest: async () => null },
       admin: null,
     };
   }
@@ -402,9 +403,16 @@ window.MINOX = window.MINOX || {};
         if (error) fail(error);
         return data;
       },
-      async sendBlast({ subject, body, link_url, link_label }) {
-        const { data: a, error } = await sb.from('announcements')
-          .insert({ subject, body, link_url: link_url || null, link_label: link_label || null }).select().single();
+      // email: send to subscribers. inApp: also show as a pop-up to logged-in customers.
+      async sendBlast({ subject, body, link_url, link_label, email = true, inApp = true }) {
+        const base = { subject, body, link_url: link_url || null, link_label: link_label || null, in_app_from: inApp ? new Date().toISOString() : null };
+        if (!email) {
+          // Pop-up only: nothing to email.
+          const { error } = await sb.from('announcements').insert({ ...base, status: 'sent', sent_at: new Date().toISOString() });
+          if (error) fail(error);
+          return { sent: 0, failed: 0, recipients: 0, status: 'sent', popupOnly: true };
+        }
+        const { data: a, error } = await sb.from('announcements').insert(base).select().single();
         if (error) fail(error);
         const { data, error: e2 } = await sb.functions.invoke(b.BLAST_FUNCTION || 'send-blast', { body: { announcement_id: a.id } });
         if (e2) {
@@ -418,6 +426,10 @@ window.MINOX = window.MINOX || {};
         }
         return data; // { sent, failed, recipients, status }
       },
+      async setPopup(id, on) {
+        const { error } = await sb.from('announcements').update({ in_app_from: on ? new Date().toISOString() : null }).eq('id', id);
+        if (error) fail(error);
+      },
       async deleteAnnouncement(id) {
         const { error } = await sb.from('announcements').delete().eq('id', id);
         if (error) fail(error);
@@ -428,7 +440,17 @@ window.MINOX = window.MINOX || {};
       },
     };
 
-    return { auth, shop, orders, coupons, admin, client: sb };
+    // The newest announcement pop-up for logged-in customers (or null).
+    const news = {
+      async latest() {
+        if (!(await user())) return null;
+        const { data, error } = await sb.rpc('latest_announcement');
+        if (error) return null; // before announcements.sql is updated: no pop-up
+        return (Array.isArray(data) ? data[0] : data) || null;
+      },
+    };
+
+    return { auth, shop, orders, coupons, news, admin, client: sb };
   }
 
   let impl;
