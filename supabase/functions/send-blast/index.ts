@@ -12,8 +12,10 @@
 //        SITE_URL            https://yan0521-dot.github.io/minox-website/   (optional)
 //   2. Edge Functions → Deploy a new function → Via editor. Name it exactly
 //      send-blast, paste this whole file, and deploy.
-// SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided
-// by Supabase automatically; never put them in the website.
+// SUPABASE_URL and SUPABASE_ANON_KEY are provided by Supabase automatically.
+// The function acts as the logged-in admin, so the database rules
+// (only admins read subscribers and announcements) still apply. It needs no
+// service-role or secret key.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import nodemailer from 'npm:nodemailer@6.9.16';
@@ -62,29 +64,31 @@ Deno.serve(async (req) => {
 
   const url = Deno.env.get('SUPABASE_URL')!;
   const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
-  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const gmailUser = Deno.env.get('GMAIL_USER');
   const gmailPass = Deno.env.get('GMAIL_APP_PASSWORD');
   let site = Deno.env.get('SITE_URL') || 'https://yan0521-dot.github.io/minox-website/';
   if (!site.endsWith('/')) site += '/';
   if (!gmailUser || !gmailPass) return reply(500, { error: 'Email is not set up: add GMAIL_USER and GMAIL_APP_PASSWORD in Edge Functions → Secrets.' });
 
-  // Only admins may send.
-  const asCaller = createClient(url, anon, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
-  const { data: isAdmin, error: adminErr } = await asCaller.rpc('is_admin');
+  // Act as the logged-in caller; only admins may send.
+  const db = createClient(url, anon, {
+    global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: isAdmin, error: adminErr } = await db.rpc('is_admin');
   if (adminErr || !isAdmin) return reply(403, { error: 'Only the MINOX admin can send announcements.' });
 
   let id = '';
   try { id = (await req.json()).announcement_id; } catch { /* handled below */ }
   if (!id) return reply(400, { error: 'Missing announcement_id' });
 
-  const db = createClient(url, service, { auth: { persistSession: false } });
   const { data: a, error: aErr } = await db.from('announcements').select('*').eq('id', id).maybeSingle();
-  if (aErr || !a) return reply(404, { error: 'Announcement not found' });
+  if (aErr) return reply(500, { error: `Couldn't read the announcement: ${aErr.message}` });
+  if (!a) return reply(404, { error: 'Announcement not found' });
   if (a.status === 'sending' || a.status === 'sent') return reply(409, { error: 'This announcement was already sent.' });
 
   const { data: people, error: pErr } = await db.from('profiles').select('email, unsub_token').eq('news_opt_in', true).order('created_at');
-  if (pErr) return reply(500, { error: pErr.message });
+  if (pErr) return reply(500, { error: `Couldn't read the subscriber list: ${pErr.message}` });
   if (!people.length) return reply(400, { error: 'Nobody has signed up for announcements yet.' });
   if (people.length > MAX_PER_BLAST) {
     return reply(400, { error: `There are ${people.length} subscribers, more than Gmail allows in a day (${MAX_PER_BLAST}). Switch to an email service such as Resend before sending.` });
