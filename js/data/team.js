@@ -36,7 +36,7 @@ MINOX.team = [
     name: 'Kasturi A/P Manohar',
     role: 'Head of Finance & Administration',
     dept: 'Finance',
-    photo: '',
+    photo: 'assets/team/kasturi.jpg',
     bio: 'Keeps the numbers honest and the paperwork in order — budgeting, cash flow, records and compliance, so MINOX grows on solid ground.',
   },
   {
