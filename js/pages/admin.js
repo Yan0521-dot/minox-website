@@ -499,6 +499,8 @@
         <div>
           <div class="spread"><p class="tiny muted">Ship to</p><button class="btn btn-sm" type="button" id="copyAddr">Copy address</button></div>
           <p class="small copyable" style="margin-top:8px">${esc(address)}</p>
+          <p class="tiny muted mt">Home address <span class="hint" style="text-transform:none;letter-spacing:0">from My details, when ordered</span></p>
+          <p class="small copyable" style="margin-top:8px">${o.home_address ? esc(o.home_address) : '<span class="muted">Not given</span>'}</p>
           <p class="tiny muted mt">History</p>
           <ul class="timeline" style="margin-top:8px">${o.events.map((e) => `<li><time>${date(e.created_at, true)}</time><span>${esc(status[e.status] || e.status)}${e.note && e.note !== 'Order placed' ? ' — ' + esc(e.note) : ''}</span></li>`).join('')}</ul>
         </div>

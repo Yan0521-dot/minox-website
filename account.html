@@ -50,6 +50,7 @@
           <label>Password <span class="hint">At least 8 characters</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
           <label class="check opt-in"><input type="checkbox" name="news"><span>Email me MINOX announcements — new drops, collaborations and other big news. Unsubscribe any time.</span></label>
           <button class="pill pill-dark" type="submit">Create account</button>
+          <p class="small muted">We’ll email you a link to confirm your account. <b>Can’t find it? Check your Spam or Promotions folder</b> and mark it “Not spam”.</p>
           <p class="small muted">By creating an account you agree to our <a href="terms.html" style="text-decoration:underline">Terms &amp; Conditions</a> and <a href="privacy.html" style="text-decoration:underline">Privacy Policy</a>.</p>
         </form>
         <form class="form" id="forgotForm" data-pane="forgot" hidden>
@@ -109,6 +110,16 @@
         <h2>Details</h2>
         <label>Full name<input name="full_name" autocomplete="name" maxlength="80"></label>
         <label>Phone <span class="hint">For delivery updates</span><input name="phone" type="tel" autocomplete="tel" maxlength="20" placeholder="012-345 6789"></label>
+        <fieldset class="home-addr">
+          <legend>Home address <span class="hint">Used to fill in checkout, and kept with each order you place</span></legend>
+          <label>Address<input name="home_line1" autocomplete="address-line1" maxlength="120" placeholder="12 Jalan Mawar"></label>
+          <label>Address line 2 <span class="hint">Optional</span><input name="home_line2" autocomplete="address-line2" maxlength="120" placeholder="Unit, building, taman"></label>
+          <div class="row3">
+            <label>Postcode<input name="home_postcode" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="53100"></label>
+            <label>City<input name="home_city" autocomplete="address-level2" maxlength="60"></label>
+            <label>State<select name="home_state" autocomplete="address-level1" id="homeState"><option value="">Choose…</option></select></label>
+          </div>
+        </fieldset>
         <label class="check opt-in"><input type="checkbox" name="news"><span>Email me MINOX announcements — new drops, collaborations and other big news.</span></label>
         <button class="pill pill-dark" type="submit">Save details</button>
         <p class="msg" id="profileMsg" role="status"></p>

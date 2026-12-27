@@ -19,7 +19,7 @@ Without `?demo` and before the database is connected, the site shows "coming soo
 
 1. Create a free account at [supabase.com](https://supabase.com) and click **New project**. Pick the Singapore region (closest to Malaysia) and save the database password somewhere safe.
 2. In the project, open **SQL Editor → New query**. Paste the whole of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. This creates the tables, the security rules, the photo storage and the checkout function.
-   Then do the same with [`supabase/coupons.sql`](supabase/coupons.sql) (coupons and the WELCOME20 coupon for new sign-ups) and [`supabase/announcements.sql`](supabase/announcements.sql) (announcement emails). All three files are safe to run again.
+   Then do the same with [`supabase/coupons.sql`](supabase/coupons.sql) (coupons and the WELCOME20 coupon for new sign-ups) , [`supabase/announcements.sql`](supabase/announcements.sql) (announcement emails) and [`supabase/addresses.sql`](supabase/addresses.sql) (home address in My details, copied onto each order). All of them are safe to run again.
 3. Open **Authentication → URL Configuration**:
    - **Site URL:** `https://yan0521-dot.github.io/minox-website/`
    - **Redirect URLs:** add `https://yan0521-dot.github.io/minox-website/**`
@@ -62,6 +62,10 @@ Gmail sends about 500 emails a day, so one blast is capped at 450 subscribers. P
 
 `terms.html` and `privacy.html` (with the PDPA notice in English and Bahasa Malaysia) are linked from the footer, sign-up and checkout. Fill in `company` in `js/config.js` (registered name, SSM number, address): Malaysian online-shop rules ask for them. Have the returns policy and both pages checked before launch.
 
+## Confirmation emails landing in Spam
+
+New senders often land in Spam at first. To help: paste [`supabase/email-templates/confirm-signup.html`](supabase/email-templates/confirm-signup.html) into **Authentication → Emails → Templates → Confirm signup** (subject *Confirm your MINOX account*), keep the sender name **MINOX**, and ask your first sign-ups to press **Not spam**. The sign-up form already tells people to check Spam. The lasting fix is your own domain (for example minox.my) with an email service such as Resend, with SPF, DKIM and DMARC set up.
+
 ## Payments (next step)
 
 FPX, Touch 'n Go eWallet, DuitNow QR and cards need a Malaysian payment gateway, such as **Billplz**, **ToyyibPay**, **iPay88**, **Razer** or **Stripe** (FPX and GrabPay). Opening a gateway account needs a registered business (SSM) and a bank account.
@@ -89,6 +93,8 @@ js/pages/*.js           account, checkout and admin pages
 supabase/schema.sql     the database: tables, security rules, checkout function
 supabase/coupons.sql    coupons: who gets them, which shirts, one-time use (run after schema.sql)
 supabase/announcements.sql   announcement opt-in, unsubscribe, blasts (run after schema.sql)
+supabase/addresses.sql       home address in My details, copied onto each order
+supabase/email-templates/    branded confirmation email to paste into Supabase
 supabase/functions/send-blast/index.ts   Edge Function that emails a blast through Gmail
 terms.html, privacy.html     Terms & Conditions and Privacy Policy (PDPA)
 assets/img/             logo · assets/team/ team photos

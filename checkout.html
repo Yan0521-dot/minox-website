@@ -41,6 +41,7 @@
           <label>Postcode<input name="postcode" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required></label>
           <label>City<input name="city" autocomplete="address-level2" required maxlength="60"></label>
           <label>State<select name="state" autocomplete="address-level1" required id="stateSel"><option value="">Choose…</option></select></label>
+          <p class="small muted" id="homeNote" hidden style="grid-column:1/-1">Filled in from your home address in <a href="account.html#details" style="text-decoration:underline">My details</a>. Sending somewhere else? Just change it here.</p>
         </div>
         <label>Note for us <span class="hint">Optional</span><textarea name="note" rows="2" maxlength="300"></textarea></label>
       </div>

@@ -111,7 +111,8 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
     async updateProfile(fields) {
       return later(write((d) => {
         const p = d.profiles.find((x) => x.id === session());
-        ['full_name', 'phone'].forEach((k) => { if (fields[k] !== undefined) p[k] = fields[k]; });
+        if (fields.home_postcode && !/^[0-9]{5}$/.test(fields.home_postcode)) no('Postcode must be 5 digits.');
+        ['full_name', 'phone', ...['home_line1', 'home_line2', 'home_city', 'home_postcode', 'home_state']].forEach((k) => { if (fields[k] !== undefined) p[k] = fields[k]; });
         if (fields.news_opt_in !== undefined) {
           if (fields.news_opt_in && !p.news_opt_in) p.news_opt_in_at = now();
           p.news_opt_in = !!fields.news_opt_in;
@@ -185,6 +186,11 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
     },
   };
 
+  // Same as order_home_address() in supabase/addresses.sql.
+  const homeAddress = (p) => (p && (p.home_line1 || '').trim()
+    ? [p.home_line1, (p.home_line2 || '').trim(), [p.home_postcode, p.home_city].filter(Boolean).join(' '), p.home_state].filter(Boolean).join('\n')
+    : null);
+
   const orders = {
     async place({ items, shipping, payment_method, coupon_code }) {
       const u = me();
@@ -218,6 +224,7 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
           ship_name: s.name.trim(), ship_phone: s.phone.trim(), ship_line1: s.line1.trim(), ship_line2: (s.line2 || '').trim() || null,
           ship_city: s.city.trim(), ship_postcode: s.postcode.trim(), ship_state: s.state, ship_country: 'Malaysia',
           customer_note: (s.note || '').trim() || null, courier: null, tracking_no: null, admin_note: null, stock_restored: false,
+          home_address: homeAddress(d.profiles.find((x) => x.id === u.id)),
           created_at: now(), updated_at: now(),
         };
         d.orders.push(o);

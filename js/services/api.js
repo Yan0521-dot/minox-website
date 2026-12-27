@@ -160,7 +160,7 @@ window.MINOX = window.MINOX || {};
       async updateProfile(fields) {
         const me = await user();
         const row = {};
-        ['full_name', 'phone', 'news_opt_in'].forEach((k) => { if (fields[k] !== undefined) row[k] = fields[k]; });
+        ['full_name', 'phone', 'news_opt_in', ...['home_line1', 'home_line2', 'home_city', 'home_postcode', 'home_state']].forEach((k) => { if (fields[k] !== undefined) row[k] = fields[k]; });
         let { data, error } = await sb.from('profiles').update(row).eq('id', me.id).select().single();
         // Before supabase/announcements.sql is run there is no news_opt_in column: save the rest.
         if (error && /news_opt_in/.test(error.message) && 'news_opt_in' in row) {
@@ -168,6 +168,8 @@ window.MINOX = window.MINOX || {};
           if (!Object.keys(row).length) return cached;
           ({ data, error } = await sb.from('profiles').update(row).eq('id', me.id).select().single());
         }
+        if (error && /home_/.test(error.message)) fail('Your home address can’t be saved yet. Please try again later.');
+        if (error && /profiles_home_postcode_check/.test(error.message)) fail('Postcode must be 5 digits.');
         if (error) fail(error);
         return (cached = data);
       },

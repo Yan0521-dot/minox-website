@@ -70,11 +70,14 @@
       <label class="pay-opt"><input type="radio" name="payment" value="${esc(m.id)}" ${i === 0 ? 'checked' : ''}> ${esc(m.label)}</label>`).join('');
     $('#payNote').textContent = cfg.paymentNote;
 
-    // Fill in what we know: profile, then the last address used on this device.
+    // Fill in what we know: the home address in My details first,
+    // otherwise the last address used on this device.
     const saved = api.local.get('address', {});
+    const home = me.home_line1 ? { line1: me.home_line1, line2: me.home_line2, postcode: me.home_postcode, city: me.home_city, state: me.home_state } : saved;
     form.name.value = saved.name || me.full_name || '';
-    form.phone.value = saved.phone || me.phone || '';
-    ['line1', 'line2', 'postcode', 'city', 'state'].forEach((k) => { if (saved[k]) form[k].value = saved[k]; });
+    form.phone.value = me.phone || saved.phone || '';
+    ['line1', 'line2', 'postcode', 'city', 'state'].forEach((k) => { if (home[k]) form[k].value = home[k]; });
+    if (me.home_line1) $('#homeNote').hidden = false;
 
     $('#loading').hidden = true;
     form.hidden = false;

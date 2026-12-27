@@ -45,7 +45,7 @@
       const r = await api.auth.signUp({ name: f.get('name').trim(), email: f.get('email').trim(), password: f.get('password'), news: f.get('news') === 'on' });
       if (r.needsConfirm) {
         tab('login');
-        setMsg($('#authMsg'), 'Check your inbox: we sent a confirmation link to ' + f.get('email') + '. Open it, then log in here.');
+        setMsg($('#authMsg'), 'Check your inbox: we sent a confirmation link to ' + f.get('email') + '. Not there? Look in your Spam or Promotions folder (and mark it “Not spam”). Open the link, then log in here.');
       } else afterLogin(true);
     });
   });
@@ -150,7 +150,13 @@
     const f = new FormData(e.target);
     busy(e.target, true);
     try {
-      const p = await api.auth.updateProfile({ full_name: f.get('full_name').trim() || null, phone: f.get('phone').trim() || null, news_opt_in: f.get('news') === 'on' });
+      const home = {};
+      ['home_line1', 'home_line2', 'home_city', 'home_postcode', 'home_state'].forEach((k) => (home[k] = (f.get(k) || '').trim() || null));
+      if (home.home_postcode && !/^[0-9]{5}$/.test(home.home_postcode)) throw new Error('Postcode must be 5 digits.');
+      if (Object.values(home).some(Boolean) && !(home.home_line1 && home.home_postcode && home.home_city && home.home_state)) {
+        throw new Error('Please fill in address, postcode, city and state — or leave the home address empty.');
+      }
+      const p = await api.auth.updateProfile({ full_name: f.get('full_name').trim() || null, phone: f.get('phone').trim() || null, news_opt_in: f.get('news') === 'on', ...home });
       setMsg($('#profileMsg'), 'Saved.');
       $('#meHello').textContent = 'Hi, ' + ((p.full_name || '').split(' ')[0] || 'there') + '.';
     } catch (err) { setMsg($('#profileMsg'), err.message, true); }
@@ -198,6 +204,8 @@
     f.full_name.value = me.full_name || '';
     f.phone.value = me.phone || '';
     f.news.checked = !!me.news_opt_in;
+    if (f.home_state.options.length < 2) f.home_state.insertAdjacentHTML('beforeend', cfg.states.map((s) => `<option>${esc(s)}</option>`).join(''));
+    ['home_line1', 'home_line2', 'home_city', 'home_postcode', 'home_state'].forEach((k) => (f[k].value = me[k] || ''));
     // Logged in and pressed "Notify me": turn announcements on.
     if (notify) {
       notify = false;
