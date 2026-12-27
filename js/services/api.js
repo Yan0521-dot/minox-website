@@ -406,12 +406,12 @@ window.MINOX = window.MINOX || {};
         const { data: a, error } = await sb.from('announcements')
           .insert({ subject, body, link_url: link_url || null, link_label: link_label || null }).select().single();
         if (error) fail(error);
-        const { data, error: e2 } = await sb.functions.invoke('send-blast', { body: { announcement_id: a.id } });
+        const { data, error: e2 } = await sb.functions.invoke(b.BLAST_FUNCTION || 'send-blast', { body: { announcement_id: a.id } });
         if (e2) {
           let msg = '';
           try { msg = (await e2.context.json()).error; } catch (x) { /* not JSON */ }
           if (!msg && /Failed to send|not found|404|FunctionsFetchError|FunctionsRelayError/i.test(e2.name + ' ' + e2.message)) {
-            msg = 'The send-blast function is not set up in Supabase yet (see README → Announcements). Your announcement was saved as a draft.';
+            msg = `The email function “${b.BLAST_FUNCTION || 'send-blast'}” wasn’t found in Supabase (see README → Announcements). Your announcement was saved as a draft.`;
           }
           await sb.from('announcements').update({ status: 'failed', error: msg || e2.message }).eq('id', a.id).eq('status', 'draft');
           fail(msg || e2.message);

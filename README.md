@@ -54,7 +54,7 @@ Customers join the announcement list by ticking **Email me announcements** at si
 Sending runs in a small Supabase Edge Function, because a website must never hold the Gmail password. One-time setup in the Supabase dashboard:
 
 1. **Edge Functions → Secrets** (or *Manage secrets*): add `GMAIL_USER` = `minox.co.contact@gmail.com` and `GMAIL_APP_PASSWORD` = the 16-letter Gmail app password (the same one used for SMTP). Optional: `SITE_URL` = `https://yan0521-dot.github.io/minox-website/`.
-2. **Edge Functions → Deploy a new function → Via editor**. Name it exactly `send-blast`, replace the sample code with all of [`supabase/functions/send-blast/index.ts`](supabase/functions/send-blast/index.ts), and click **Deploy**.
+2. **Edge Functions → Deploy a new function → Via editor**. Replace the sample code with all of [`supabase/functions/send-blast/index.ts`](supabase/functions/send-blast/index.ts) and click **Deploy**. Then put the function's name (shown in Edge Functions, for example `clever-endpoint`) in `BLAST_FUNCTION` in `js/config.js`.
 
 Gmail sends about 500 emails a day, so one blast is capped at 450 subscribers. Past that, move to an email service such as Resend.
 

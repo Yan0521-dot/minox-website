@@ -61,6 +61,8 @@ MINOX.config = {
     // 'demo' → everything works, but is saved only in this browser. For trying things out.
     //          (Adding ?demo to the address does the same while Supabase is not set up.)
     MODE: 'auto',
+    // Name of the Edge Function that emails announcements (Supabase → Edge Functions).
+    BLAST_FUNCTION: 'clever-endpoint',
   },
 
   currency: { code: 'MYR', symbol: 'RM' },
