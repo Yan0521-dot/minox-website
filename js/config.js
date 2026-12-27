@@ -21,7 +21,7 @@ MINOX.config = {
   // name, SSM registration number and an address. Leave '' to hide a line.
   company: {
     legalName: '',        // e.g. 'MINOX Enterprise' as registered with SSM
-    regNo: '',            // e.g. '202603012345 (003456789-X)'
+    regNo: '202603085261 (003837290-D)',
     address: '',          // business address
     phone: '',            // optional
   },
