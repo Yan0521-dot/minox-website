@@ -35,6 +35,8 @@
       <button data-view="coupons">Coupons</button>
       <button data-view="blast">Blast</button>
       <button data-view="orders">Orders <span class="count" id="ordersCount" hidden></span></button>
+      <button data-view="reports">Reports</button>
+      <button data-view="collabs">Collaborators</button>
       <button data-view="settings">Settings</button>
     </nav>
 
@@ -125,6 +127,58 @@
       </section>
 
       <!-- Settings -->
+      <!-- Reports: sales, profit per collection, coupons, sign-ups -->
+      <section data-pane="reports" hidden>
+        <div class="spread"><h1>Reports</h1><button class="btn btn-dark" id="reportPdf" type="button">Download PDF report</button></div>
+        <p class="lead">Counts orders marked <b>paid</b> that aren’t cancelled. Coupon discounts are spread over each order’s shirts by price. Add a <b>cost price</b> to each shirt (Shirts → edit) to see profit.</p>
+        <div class="chips" id="periodChips">
+          <button class="chip" data-period="month" aria-pressed="true">This month</button>
+          <button class="chip" data-period="last" aria-pressed="false">Last month</button>
+          <button class="chip" data-period="year" aria-pressed="false">This year</button>
+          <button class="chip" data-period="all" aria-pressed="false">All time</button>
+          <button class="chip" data-period="custom" aria-pressed="false">Pick dates</button>
+        </div>
+        <div class="row period-custom" id="periodCustom" hidden>
+          <label class="small">From <input type="date" id="periodFrom"></label>
+          <label class="small">To <input type="date" id="periodTo"></label>
+        </div>
+        <p class="banner soft" id="reportNote" hidden></p>
+        <h2 class="period-title" id="periodTitle"></h2>
+        <div class="stats" id="reportStats"></div>
+
+        <div class="panel"><h2>Profit by collection</h2>
+          <div class="table-wrap"><table class="list"><thead><tr><th>Collection</th><th class="num">Sold</th><th class="num">Net sales</th><th class="num">Cost</th><th>Collaborator</th><th class="num">Their share</th><th class="num">Profit</th></tr></thead><tbody id="colRows"></tbody><tfoot id="colFoot"></tfoot></table></div>
+          <p class="small muted" id="costHint" hidden></p>
+        </div>
+
+        <div class="split2 mt">
+          <div class="panel"><h2>Coupons used</h2>
+            <div class="table-wrap"><table class="list"><thead><tr><th>Code</th><th class="num">Used</th><th class="num">Discount</th><th class="num">Order totals</th></tr></thead><tbody id="couponUseRows"></tbody></table></div>
+            <div id="couponWho"></div>
+          </div>
+          <div class="panel"><h2>Best sellers</h2>
+            <div class="table-wrap"><table class="list"><thead><tr><th>Shirt</th><th class="num">Sold</th><th>Sizes</th></tr></thead><tbody id="shirtRows"></tbody></table></div>
+          </div>
+        </div>
+
+        <div class="panel mt"><div class="spread"><h2>People who signed up</h2><button class="btn btn-sm" type="button" id="copyPeople">Copy emails</button></div>
+          <p class="small" id="peopleSummary"></p>
+          <div class="table-wrap"><table class="list"><thead><tr><th>Name</th><th>Email</th><th>Signed up</th><th>Announcements</th></tr></thead><tbody id="peopleRows"></tbody></table></div>
+        </div>
+
+        <div class="panel mt"><h2>Sales &amp; invoices</h2>
+          <div class="table-wrap"><table class="list"><thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Coupon</th><th class="num">Total</th><th></th></tr></thead><tbody id="saleRows"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- Collaborators: partner accounts that see their collection's sales -->
+      <section data-pane="collabs" hidden>
+        <div class="spread"><h1>Collaborators</h1><button class="btn btn-dark" id="newCollab" type="button">+ Add a collaborator</button></div>
+        <p class="lead">Link a partner to their collection. They sign up on MINOX with the <b>same email</b>, then open <b>Account → Collaborator sales</b> to see only that collection’s sales and download a PDF statement. They never see customer names, emails or addresses.</p>
+        <p class="banner soft" id="collabNote" hidden></p>
+        <div class="table-wrap"><table class="list"><thead><tr><th>Collaborator</th><th>Collections</th><th class="num">Share</th><th class="num">Sold (this month)</th><th></th></tr></thead><tbody id="collabRows"></tbody></table></div>
+      </section>
+
       <section data-pane="settings" hidden>
         <h1>Settings</h1>
         <form class="form panel" id="settingsForm">
@@ -171,6 +225,9 @@
         <label>Price (RM)<input name="price" type="number" min="0" step="0.01" required placeholder="69.00"></label>
         <label>Old price (RM) <span class="hint">Optional, shows crossed out</span><input name="compare" type="number" min="0" step="0.01"></label>
         <label>Collection<select name="collection_id" id="pCollection"></select></label>
+      </div>
+      <div class="row3">
+        <label>Cost price (RM) <span class="hint">Private: what one shirt costs you. For profit reports.</span><input name="cost" type="number" min="0" step="0.01" placeholder="25.00"></label>
       </div>
       <label>Description<textarea name="description" rows="3" maxlength="800" placeholder="Fabric, fit, print…"></textarea></label>
 
@@ -279,6 +336,33 @@
   <div class="dlg-body"><div class="mail-preview" id="bpBody"></div></div>
 </dialog>
 
+<!-- Collaborator editor -->
+<dialog class="big-dlg" id="collabDlg" aria-labelledby="lTitle">
+  <form class="form" id="collabForm" style="display:contents">
+    <div class="dlg-head"><h2 id="lTitle">Add a collaborator</h2><button class="close" type="button" data-close aria-label="Close">×</button></div>
+    <div class="dlg-body form">
+      <div class="row2">
+        <label>Name<input name="name" required maxlength="120" placeholder="Rumah HOPE"></label>
+        <label>Login email <span class="hint">They sign up with this email</span><input name="email" type="email" required placeholder="partner@example.com"></label>
+      </div>
+      <div class="row2">
+        <label>Their share (%) <span class="hint">Of net sales of their collection. 0 if none.</span><input name="share_percent" type="number" min="0" max="100" step="0.01" value="0"></label>
+        <label>Note <span class="hint">Optional, only admins see it</span><input name="note" maxlength="200" placeholder="10% donated each month"></label>
+      </div>
+      <fieldset>
+        <legend>Their collections</legend>
+        <div class="check-list" id="lCollections"></div>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="active" checked><span>Active — can log in and see their sales</span></label>
+      <p class="msg" id="lMsg" role="status"></p>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-danger" type="button" id="lDelete">Remove</button>
+      <div class="row"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-dark" type="submit" id="lSave">Save collaborator</button></div>
+    </div>
+  </form>
+</dialog>
+
 <!-- Order detail -->
 <dialog class="big-dlg" id="orderDlg" aria-labelledby="oTitle">
   <div class="dlg-head"><h2 id="oTitle">Order</h2><button class="close" type="button" data-close aria-label="Close">×</button></div>
@@ -294,6 +378,10 @@
 <script src="js/services/api.js"></script>
 <script src="js/ui/doodles.js"></script>
 <script src="js/ui/common.js"></script>
+<script src="js/vendor/jspdf.umd.min.js" defer></script>
+<script src="js/vendor/jspdf.plugin.autotable.min.js" defer></script>
+<script src="js/services/report.js"></script>
+<script src="js/ui/pdf.js"></script>
 <script src="js/pages/admin.js"></script>
 </body>
 </html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collaborator sales — MINOX Label</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="assets/img/logo-white.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=Permanent+Marker&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="app-page">
+
+<header class="app-top">
+  <a class="logo" href="index.html" aria-label="MINOX home"><img src="assets/img/logo-black.svg" alt="MINOX Label" width="78" height="26"></a>
+  <nav aria-label="Main">
+    <a href="index.html">Shop</a>
+    <a href="account.html">Account</a>
+    <a href="partner.html" aria-current="page">Collaborator</a>
+  </nav>
+</header>
+
+<main class="app" style="max-width: 1100px">
+  <p class="msg" id="loading">Loading…</p>
+  <div id="stop" hidden></div>
+
+  <div id="partnerApp" hidden>
+    <p class="tiny muted">MINOX collaborator</p>
+    <div class="spread"><h1 id="pName">Your sales</h1><button class="btn btn-dark" id="statementPdf" type="button">Download PDF statement</button></div>
+    <p class="lead" id="pLead"></p>
+
+    <div class="chips" id="periodChips">
+      <button class="chip" data-period="month" aria-pressed="true">This month</button>
+      <button class="chip" data-period="last" aria-pressed="false">Last month</button>
+      <button class="chip" data-period="year" aria-pressed="false">This year</button>
+      <button class="chip" data-period="all" aria-pressed="false">All time</button>
+      <button class="chip" data-period="custom" aria-pressed="false">Pick dates</button>
+    </div>
+    <div class="row period-custom" id="periodCustom" hidden>
+      <label class="small">From <input type="date" id="periodFrom"></label>
+      <label class="small">To <input type="date" id="periodTo"></label>
+    </div>
+    <h2 class="period-title" id="periodTitle"></h2>
+    <div class="stats" id="pStats"></div>
+
+    <div class="panel"><h2>By product and size</h2>
+      <div class="table-wrap"><table class="list"><thead><tr><th>Product</th><th>Size</th><th class="num">Sold</th><th class="num">Net sales</th><th class="num">Your share</th></tr></thead><tbody id="prodRows"></tbody><tfoot id="prodFoot"></tfoot></table></div>
+    </div>
+
+    <div class="panel mt"><h2>Every sale</h2>
+      <div class="table-wrap"><table class="list"><thead><tr><th>Order</th><th>Date</th><th>Product</th><th>Size</th><th class="num">Qty</th><th class="num">Net</th><th class="num">Your share</th></tr></thead><tbody id="lineRows"></tbody></table></div>
+      <p class="small muted mt">Only paid orders that aren’t cancelled are counted. Coupon discounts are spread over each order’s items by price. Customer details are private and not shown.</p>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js"></script>
+<script src="js/data/content.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/services/demo.js"></script>
+<script src="js/services/api.js"></script>
+<script src="js/ui/doodles.js"></script>
+<script src="js/ui/common.js"></script>
+<script src="js/vendor/jspdf.umd.min.js" defer></script>
+<script src="js/vendor/jspdf.plugin.autotable.min.js" defer></script>
+<script src="js/services/report.js"></script>
+<script src="js/ui/pdf.js"></script>
+<script src="js/pages/partner.js"></script>
+</body>
+</html>

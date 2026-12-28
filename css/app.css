@@ -223,3 +223,12 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .send-to { display: grid; gap: 4px; border: 1px solid var(--line); padding: 12px 14px; }
 .send-to legend { padding: 0 6px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
 .blast-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+
+/* Reports & collaborators */
+.list .num { text-align: right; white-space: nowrap; }
+.list tfoot td { font-weight: 800; background: #f6f5f1; border-top: 2px solid var(--black); }
+.period-title { margin: 4px 0 14px; font-size: 22px; }
+.period-custom { gap: 14px; margin: -4px 0 16px; }
+.period-custom input { min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; }
+.who-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; font-size: 14px; }
+.warn-dot { color: #b45309; font-weight: 900; }

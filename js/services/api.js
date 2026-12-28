@@ -99,6 +99,7 @@ window.MINOX = window.MINOX || {};
       orders: { place: soon, mine: async () => [], cancel: soon },
       coupons: { mine: async () => [], preview: soon },
       news: { latest: async () => null },
+      collab: { me: async () => null, statement: soon },
       admin: null,
     };
   }
@@ -438,6 +439,65 @@ window.MINOX = window.MINOX || {};
         const { error } = await sb.from('admin_emails').delete().eq('email', email);
         if (error) fail(error);
       },
+
+      /* Finance: every order (for reports), people, cost prices, collaborators. */
+      async allOrders() {
+        const all = [];
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await sb.from('orders').select('*, items:order_items(*)').order('created_at', { ascending: false }).range(from, from + 999);
+          if (error) fail(error);
+          all.push(...data);
+          if (data.length < 1000) return all;
+        }
+      },
+      async people() {
+        const all = [];
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await sb.from('profiles').select('id, email, full_name, created_at, news_opt_in, role').order('created_at', { ascending: false }).range(from, from + 999);
+          if (error) fail(error);
+          all.push(...data);
+          if (data.length < 1000) return all;
+        }
+      },
+      async costs() {
+        const { data, error } = await sb.from('product_costs').select('product_id, cost_sen');
+        if (error) fail(/product_costs/.test(error.message) ? 'Run supabase/finance.sql in Supabase first (see README → Reports).' : error);
+        return Object.fromEntries(data.map((r) => [r.product_id, r.cost_sen]));
+      },
+      async saveCost(productId, sen) {
+        const q = sen == null
+          ? sb.from('product_costs').delete().eq('product_id', productId)
+          : sb.from('product_costs').upsert({ product_id: productId, cost_sen: sen, updated_at: new Date().toISOString() });
+        const { error } = await q;
+        if (error) fail(/product_costs/.test(error.message) ? 'Shirt saved, but the cost price needs supabase/finance.sql to be run first.' : error);
+      },
+      async collaborators() {
+        const { data, error } = await sb.from('collaborators').select('*, links:collaborator_collections(collection_id)').order('created_at');
+        if (error) fail(/collaborator/.test(error.message) ? 'Run supabase/finance.sql in Supabase first (see README → Reports).' : error);
+        return data.map(({ links, ...c }) => ({ ...c, collection_ids: (links || []).map((l) => l.collection_id) }));
+      },
+      async saveCollaborator(c, collectionIds) {
+        const row = { name: c.name.trim(), email: c.email.trim().toLowerCase(), share_percent: Number(c.share_percent) || 0, note: c.note || null, active: c.active !== false };
+        const q = c.id ? sb.from('collaborators').update(row).eq('id', c.id) : sb.from('collaborators').insert(row);
+        const { data, error } = await q.select().single();
+        if (error) fail(/duplicate/.test(error.message) ? 'That email is already a collaborator.' : /email_check|check constraint/.test(error.message) ? 'Check the email address.' : error);
+        const { error: e1 } = await sb.from('collaborator_collections').delete().eq('collaborator_id', data.id);
+        if (e1) fail(e1);
+        if (collectionIds.length) {
+          const { error: e2 } = await sb.from('collaborator_collections').insert(collectionIds.map((id) => ({ collaborator_id: data.id, collection_id: id })));
+          if (e2) fail(e2);
+        }
+        return data;
+      },
+      async deleteCollaborator(id) {
+        const { error } = await sb.from('collaborators').delete().eq('id', id);
+        if (error) fail(error);
+      },
+      async collabStatement(id, from, to) {
+        const { data, error } = await sb.rpc('collab_statement', { cid: id, date_from: from.toISOString(), date_to: to.toISOString() });
+        if (error) fail(error);
+        return data;
+      },
     };
 
     // The newest announcement pop-up for logged-in customers (or null).
@@ -450,7 +510,24 @@ window.MINOX = window.MINOX || {};
       },
     };
 
-    return { auth, shop, orders, coupons, news, admin, client: sb };
+    // Collaborator accounts: their own collections' sales only.
+    const collab = {
+      async me() {
+        const u = await user();
+        if (!u) return null;
+        const { data, error } = await sb.from('collaborators').select('id, name, email, share_percent').eq('email', u.email.toLowerCase()).maybeSingle();
+        if (error || !data) return null; // not a collaborator (or finance.sql not run yet)
+        const { data: ok } = await sb.rpc('is_collaborator');
+        return ok ? data : null;
+      },
+      async statement(from, to) {
+        const { data, error } = await sb.rpc('my_collab_statement', { date_from: from.toISOString(), date_to: to.toISOString() });
+        if (error) fail(error);
+        return data;
+      },
+    };
+
+    return { auth, shop, orders, coupons, news, collab, admin, client: sb };
   }
 
   let impl;

@@ -19,7 +19,7 @@ Without `?demo` and before the database is connected, the site shows "coming soo
 
 1. Create a free account at [supabase.com](https://supabase.com) and click **New project**. Pick the Singapore region (closest to Malaysia) and save the database password somewhere safe.
 2. In the project, open **SQL Editor → New query**. Paste the whole of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. This creates the tables, the security rules, the photo storage and the checkout function.
-   Then do the same with [`supabase/coupons.sql`](supabase/coupons.sql) (coupons and the WELCOME20 coupon for new sign-ups) , [`supabase/announcements.sql`](supabase/announcements.sql) (announcement emails) and [`supabase/addresses.sql`](supabase/addresses.sql) (home address in My details, copied onto each order). All of them are safe to run again.
+   Then do the same with [`supabase/coupons.sql`](supabase/coupons.sql) (coupons and the WELCOME20 coupon for new sign-ups) , [`supabase/announcements.sql`](supabase/announcements.sql) (announcement emails) [`supabase/addresses.sql`](supabase/addresses.sql) (home address in My details, copied onto each order) and [`supabase/finance.sql`](supabase/finance.sql) (cost prices, collaborators, collaborator statements). All of them are safe to run again.
 3. Open **Authentication → URL Configuration**:
    - **Site URL:** `https://yan0521-dot.github.io/minox-website/`
    - **Redirect URLs:** add `https://yan0521-dot.github.io/minox-website/**`
@@ -58,6 +58,14 @@ Sending runs in a small Supabase Edge Function, because a website must never hol
 
 Gmail sends about 500 emails a day, so one blast is capped at 450 subscribers. Past that, move to an email service such as Resend.
 
+## Reports, invoices and collaborators
+
+- **Admin → Reports**: choose a period (this month, last month, this year, all time, or pick dates). It shows what customers paid, profit by collection, coupon discounts and who used each coupon, best sellers, people who signed up, and every sale with an **Invoice PDF** button. **Download PDF report** saves the whole report.
+- A sale counts once the order's payment is marked **paid** (and it isn't cancelled). Coupon discounts are spread over each order's shirts by price.
+- **Profit** = net shirt sales - cost price - collaborator shares (delivery is left out). Add a **Cost price** to each shirt in Shirts → edit; it's private and stored only for admins.
+- **Invoices**: open any order and press **Download invoice (PDF)**. Customers can also download theirs in Account → My orders (it says *receipt* once paid).
+- **Admin → Collaborators**: add a partner with their login email, their collections and their share (%). They sign up on MINOX with that same email (and confirm it), then Account shows **Collaborator sales →**. They see only their collections' sales (order numbers, dates, shirts, sizes), never customer names, emails or addresses, and can download a PDF statement. You can download the same statement from the Collaborators list.
+
 ## Terms and Privacy
 
 `terms.html` and `privacy.html` (with the PDPA notice in English and Bahasa Malaysia) are linked from the footer, sign-up and checkout. Fill in `company` in `js/config.js` (registered name, SSM number, address): Malaysian online-shop rules ask for them. Have the returns policy and both pages checked before launch.
@@ -94,6 +102,11 @@ supabase/schema.sql     the database: tables, security rules, checkout function
 supabase/coupons.sql    coupons: who gets them, which shirts, one-time use (run after schema.sql)
 supabase/announcements.sql   announcement opt-in, unsubscribe, blasts (run after schema.sql)
 supabase/addresses.sql       home address in My details, copied onto each order
+supabase/finance.sql         cost prices, collaborators and their sales statements
+partner.html                 collaborator sales page (their collections only)
+js/services/report.js        sales and profit maths for Reports and statements
+js/ui/pdf.js                 PDF invoice, sales report and collaborator statement
+js/vendor/jspdf*.js          PDF library (jsPDF + AutoTable, MIT licence)
 supabase/email-templates/    branded confirmation email to paste into Supabase
 supabase/functions/send-blast/index.ts   Edge Function that emails a blast through Gmail
 terms.html, privacy.html     Terms & Conditions and Privacy Policy (PDPA)

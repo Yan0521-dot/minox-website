@@ -231,7 +231,7 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
         if (coupon) d.redemptions.push({ id: d.redemptions.length + 1, coupon_id: coupon.id, user_id: u.id, order_id: o.id, discount_sen: disc, created_at: now() });
         lines.forEach((l) => {
           l.v.stock -= l.qty;
-          d.items.push({ id: uid(), order_id: o.id, product_id: l.p.id, variant_id: l.v.id, product_name: l.p.name, colour: l.p.colour, size: l.v.size, unit_price_sen: l.p.price_sen, qty: l.qty });
+          d.items.push({ id: uid(), order_id: o.id, product_id: l.p.id, variant_id: l.v.id, collection_id: l.p.collection_id || null, product_name: l.p.name, colour: l.p.colour, size: l.v.size, unit_price_sen: l.p.price_sen, qty: l.qty });
         });
         addEvent(d, o.id, 'pending_payment', 'Order placed');
         return { id: o.id, order_no: o.order_no, total_sen: o.total_sen };
@@ -443,7 +443,62 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
       });
     },
     // Demo only: start again from the sample data.
+    /* Finance */
+    async allOrders() { needAdmin(); const d = db(); return later([...d.orders].sort((a, c) => new Date(c.created_at) - new Date(a.created_at)).map((o) => ({ ...o, items: d.items.filter((i) => i.order_id === o.id) }))); },
+    async people() { needAdmin(); return later(db().profiles.map(({ id, email, full_name, created_at, news_opt_in, role }) => ({ id, email, full_name, created_at, news_opt_in, role }))); },
+    async costs() { needAdmin(); return later({ ...(db().costs || {}) }); },
+    async saveCost(productId, sen) {
+      needAdmin();
+      write((d) => { d.costs = d.costs || {}; if (sen == null) delete d.costs[productId]; else d.costs[productId] = sen; });
+    },
+    async collaborators() { needAdmin(); return later((db().collaborators || []).map((c) => ({ ...c, collection_ids: [...(c.collection_ids || [])] }))); },
+    async saveCollaborator(c, collectionIds) {
+      needAdmin();
+      const email = String(c.email || '').trim().toLowerCase();
+      if (!String(c.name || '').trim()) no('Add a name.');
+      if (!/^[^@\s]+@[^@\s]+$/.test(email)) no('Check the email address.');
+      const pct = Number(c.share_percent) || 0;
+      if (pct < 0 || pct > 100) no('Share must be between 0 and 100%.');
+      return later(write((d) => {
+        d.collaborators = d.collaborators || [];
+        if (d.collaborators.some((x) => x.email === email && x.id !== c.id)) no('That email is already a collaborator.');
+        let row = d.collaborators.find((x) => x.id === c.id);
+        if (!row) { row = { id: uid(), created_at: now() }; d.collaborators.push(row); }
+        Object.assign(row, { name: c.name.trim(), email, share_percent: pct, note: c.note || null, active: c.active !== false, collection_ids: [...collectionIds] });
+        return { ...row };
+      }));
+    },
+    async deleteCollaborator(id) { needAdmin(); write((d) => { d.collaborators = (d.collaborators || []).filter((c) => c.id !== id); }); },
+    async collabStatement(id, from, to) { needAdmin(); return later(statementFor(db(), id, from, to)); },
     async resetDemo() { local.set(KEY, seed()); local.set('demo.session', null); changed('SIGNED_OUT'); },
+  };
+
+  // Same rules as collab_statement_for() in finance.sql.
+  function statementFor(d, id, from, to) {
+    const c = (d.collaborators || []).find((x) => x.id === id);
+    if (!c) return { collaborator: null, collections: [], lines: [] };
+    const cols = d.collections.filter((x) => (c.collection_ids || []).includes(x.id));
+    const lines = [];
+    d.orders.filter((o) => o.payment_status === 'paid' && o.status !== 'cancelled' && new Date(o.created_at) >= from && new Date(o.created_at) < to)
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+      .forEach((o) => d.items.filter((i) => i.order_id === o.id && (c.collection_ids || []).includes(i.collection_id)).forEach((i) => {
+        const gross = i.unit_price_sen * i.qty;
+        lines.push({ order_no: o.order_no, date: o.created_at, collection_id: i.collection_id, product: i.product_name, colour: i.colour, size: i.size, qty: i.qty, gross_sen: gross, discount_sen: o.subtotal_sen > 0 ? Math.round((o.discount_sen || 0) * gross / o.subtotal_sen) : 0 });
+      }));
+    return { collaborator: { id: c.id, name: c.name, share_percent: c.share_percent }, collections: cols.map((x) => ({ id: x.id, name: x.name })), lines };
+  }
+  const collab = {
+    async me() {
+      const u = me();
+      if (!u) return null;
+      const c = (db().collaborators || []).find((x) => x.email === u.email && x.active !== false);
+      return later(c ? { id: c.id, name: c.name, email: c.email, share_percent: c.share_percent } : null);
+    },
+    async statement(from, to) {
+      const c = await collab.me();
+      if (!c) no('This account is not a MINOX collaborator');
+      return later(statementFor(db(), c.id, from, to));
+    },
   };
 
   const news = {
@@ -457,5 +512,5 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
     },
   };
 
-  return { auth, shop, orders, coupons, news, admin };
+  return { auth, shop, orders, coupons, news, collab, admin };
 };

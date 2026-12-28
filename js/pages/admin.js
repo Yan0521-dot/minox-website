@@ -13,6 +13,8 @@
   let orders = [];
   let coupons = [];
   let settings = {};
+  let costs = {};
+  const VIEWS = ['overview', 'products', 'collections', 'coupons', 'blast', 'orders', 'reports', 'collabs', 'settings'];
   let orderFilter = 'todo';
   let productFilter = '';
 
@@ -31,6 +33,8 @@
     history.replaceState(null, '', '#' + name);
     if (name === 'orders') loadOrders();
     if (name === 'blast') loadBlast();
+    if (name === 'reports') loadReports();
+    if (name === 'collabs') loadCollabs();
     window.scrollTo(0, 0);
   }
   $$('.side [data-view]').forEach((b) => b.addEventListener('click', () => view(b.dataset.view)));
@@ -43,6 +47,7 @@
     renderCollections();
     renderSettings();
     await loadCoupons();
+    try { costs = await A.costs(); } catch (e) { costs = {}; }
   }
   async function loadCoupons() {
     try { coupons = await A.coupons(); }
@@ -139,6 +144,7 @@
     if (p) {
       pForm.name.value = p.name; pForm.colour.value = p.colour || ''; pForm.price.value = rm(p.price_sen);
       pForm.compare.value = rm(p.compare_at_sen); pForm.collection_id.value = p.collection_id || '';
+      pForm.cost.value = rm(costs[p.id]);
       pForm.description.value = p.description || ''; pForm.status.value = p.status; pForm.sort.value = p.sort || 0;
     }
     $('#pDelete').hidden = !p;
@@ -200,6 +206,7 @@
     if (f.status.value === 'live' && !editing.variants.length) return setMsg($('#pMsg'), 'Add at least one size before making it live.', true);
     const price = toSen(f.price.value);
     if (price == null || price < 0) return setMsg($('#pMsg'), 'Enter a price.', true);
+    if (f.cost.value !== '' && !(toSen(f.cost.value) >= 0)) return setMsg($('#pMsg'), 'Cost price can’t be negative.', true);
     const name = f.name.value.trim();
     const colour = f.colour.value.trim();
     const row = {
@@ -220,6 +227,8 @@
       }
       const picked = $$('[data-pcoupon]', pDlg).filter((el) => el.checked).map((el) => el.dataset.pcoupon);
       await A.setProductCoupons(saved.id, picked);
+      const cost = toSen(f.cost.value);
+      if (cost !== (costs[saved.id] ?? null)) await A.saveCost(saved.id, cost);
       pDlg.close();
       toast(`${saved.name} saved${saved.status === 'live' ? ' — it is live in the shop' : ''}.`);
       await loadCatalog();
@@ -522,6 +531,7 @@
             <dt>Pays with</dt><dd>${esc(payLabel(o.payment_method))}</dd>
             ${o.customer_note ? `<dt>Their note</dt><dd>${esc(o.customer_note)}</dd>` : ''}
           </dl>
+          <button class="btn btn-sm mt" type="button" id="oInvoice">Download invoice (PDF)</button>
         </div>
         <div>
           <div class="spread"><p class="tiny muted">Ship to</p><button class="btn btn-sm" type="button" id="copyAddr">Copy address</button></div>
@@ -555,6 +565,7 @@
         </div>
         <p class="msg" id="oMsg" role="status"></p>
       </form>`;
+    $('#oInvoice').addEventListener('click', () => pdfSafe(() => MINOX.pdf.invoice(o)));
     $('#copyAddr').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(address); toast('Address copied.'); } catch (e) { toast('Copy didn’t work — select the address and copy it.'); }
     });
@@ -647,6 +658,189 @@
     });
   }
 
+  /* --- Reports ---------------------------------------------------------------------
+     Totals, profit per collection, coupons, sign-ups and invoices for a period. */
+  const REP = MINOX.report;
+  let period = REP.range('month');
+  let rep = null; // last built report
+  let repData = null; // { orders, people, costs, collaborators, missing }
+  const pdfSafe = (fn) => { try { fn(); } catch (e) { toast(e.message); } };
+
+  async function loadFinance() {
+    const missing = [];
+    const soft = (p, fallback) => p.catch((e) => { missing.push(e.message); return fallback; });
+    const [all, people, cst, cols] = await Promise.all([A.allOrders(), A.people(), soft(A.costs(), {}), soft(A.collaborators(), [])]);
+    costs = cst;
+    repData = { orders: all, people, costs: cst, collaborators: cols, missing: [...new Set(missing)] };
+    return repData;
+  }
+  async function loadReports() {
+    $('#reportStats').innerHTML = '<p class="small muted">Loading…</p>';
+    try { await loadFinance(); } catch (e) { toast(e.message); return; }
+    renderReports();
+  }
+  function renderReports() {
+    if (!repData) return;
+    rep = REP.build({ orders: repData.orders, products, collections, costs: repData.costs, collaborators: repData.collaborators, profiles: repData.people, from: period.from, to: period.to });
+    const T = rep.totals;
+    $('#reportNote').hidden = !repData.missing.length;
+    $('#reportNote').textContent = repData.missing[0] || '';
+    $('#periodTitle').textContent = period.label;
+    $('#reportStats').innerHTML = [
+      [money(T.revenue), 'Total paid by customers'],
+      [T.orders, `Paid orders · ${T.units} shirt(s)`],
+      [money(T.profit), T.costMissing ? 'Profit (some cost prices missing)' : 'Profit after cost & shares'],
+      [money(T.discount), 'Coupon discounts given'],
+      [money(T.net), 'Net shirt sales'],
+      [money(T.cost), 'Cost of shirts sold'],
+      [money(T.share), 'Collaborator shares'],
+      [rep.signups.new, `New sign-ups · ${rep.signups.total} in total`],
+    ].map(([b, s]) => `<div class="stat"><b>${esc(String(b))}</b><span>${esc(s)}</span></div>`).join('');
+
+    $('#colRows').innerHTML = rep.byCollection.length ? rep.byCollection.map((g) => `<tr>
+        <td><b>${esc(g.name)}</b></td><td class="num">${g.units}</td><td class="num">${money(g.net)}</td>
+        <td class="num">${money(g.cost)}${g.costMissing ? ' <span class="warn-dot" title="Some shirts have no cost price">*</span>' : ''}</td>
+        <td>${g.collab ? esc(g.collab) : '<span class="muted">—</span>'}</td><td class="num">${g.share ? money(g.share) : '—'}</td>
+        <td class="num"><b>${money(g.profit)}</b></td></tr>`).join('')
+      : '<tr><td colspan="7" class="empty-note">No paid orders in this period.</td></tr>';
+    $('#colFoot').innerHTML = rep.byCollection.length ? `<tr><td>Total</td><td class="num">${T.units}</td><td class="num">${money(T.net)}</td><td class="num">${money(T.cost)}</td><td></td><td class="num">${money(T.share)}</td><td class="num">${money(T.profit)}</td></tr>` : '';
+    $('#costHint').hidden = !T.costMissing;
+    $('#costHint').textContent = `* ${T.costMissing} shirt(s) sold have no cost price, so profit looks higher than it is. Add cost prices in Shirts → edit.`;
+
+    $('#couponUseRows').innerHTML = rep.coupons.length ? rep.coupons.map((c) => `<tr><td><button class="link" type="button" data-cwho="${esc(c.code)}"><b>${esc(c.code)}</b></button></td><td class="num">${c.uses}</td><td class="num">${money(c.discount)}</td><td class="num">${money(c.sales)}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty-note">No coupons used in this period.</td></tr>';
+    $('#couponWho').innerHTML = '';
+
+    $('#shirtRows').innerHTML = rep.byShirt.length ? rep.byShirt.slice(0, 10).map((s) => `<tr><td>${esc(s.name)}${s.colour ? ' — ' + esc(s.colour) : ''}</td><td class="num">${s.units}</td><td class="small">${Object.entries(s.sizes).map(([k, v]) => `${esc(k)}×${v}`).join(' ')}</td></tr>`).join('')
+      : '<tr><td colspan="3" class="empty-note">Nothing sold yet.</td></tr>';
+
+    const S = rep.signups;
+    $('#peopleSummary').innerHTML = `<b>${S.new}</b> new in ${esc(period.label)} · <b>${S.total}</b> accounts in total · <b>${S.optIn}</b> get announcements`;
+    $('#peopleRows').innerHTML = S.list.length ? S.list.slice(0, 200).map((p) => `<tr><td>${esc(p.full_name || '—')}${p.role === 'admin' ? ' <span class="badge">admin</span>' : ''}</td><td>${esc(p.email)}</td><td>${date(p.created_at)}</td><td>${p.news_opt_in ? 'Yes' : '<span class="muted">No</span>'}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty-note">Nobody signed up in this period.</td></tr>';
+    $('#copyPeople').hidden = !S.list.length;
+
+    $('#saleRows').innerHTML = rep.sales.length ? rep.sales.map((o) => `<tr>
+        <td><a href="#" data-order="${esc(o.id)}" style="text-decoration:underline">${esc(orderNo(o))}</a></td><td>${date(o.created_at)}</td><td>${esc(o.email)}</td>
+        <td>${o.coupon_code ? esc(o.coupon_code) : '<span class="muted">—</span>'}</td><td class="num">${money(o.total_sen)}</td>
+        <td><button class="btn btn-sm" type="button" data-invoice="${esc(o.id)}">Invoice PDF</button></td></tr>`).join('')
+      : '<tr><td colspan="6" class="empty-note">No paid orders in this period.</td></tr>';
+  }
+  $$('#periodChips [data-period]').forEach((b) => b.addEventListener('click', () => {
+    $$('#periodChips [data-period]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    const custom = b.dataset.period === 'custom';
+    $('#periodCustom').hidden = !custom;
+    if (custom) {
+      if (!$('#periodFrom').value) { const d = new Date(); $('#periodTo').value = d.toISOString().slice(0, 10); d.setDate(1); $('#periodFrom').value = d.toISOString().slice(0, 10); }
+      period = REP.range('custom', $('#periodFrom').value, $('#periodTo').value);
+    } else period = REP.range(b.dataset.period);
+    renderReports();
+    renderCollabs();
+  }));
+  ['#periodFrom', '#periodTo'].forEach((s) => $(s).addEventListener('change', () => {
+    if (!$('#periodFrom').value || !$('#periodTo').value) return;
+    if ($('#periodFrom').value > $('#periodTo').value) return toast('“From” must be before “To”.');
+    period = REP.range('custom', $('#periodFrom').value, $('#periodTo').value);
+    renderReports();
+  }));
+  $('#reportPdf').addEventListener('click', () => { if (rep) pdfSafe(() => MINOX.pdf.salesReport(rep, period)); });
+  $('#copyPeople').addEventListener('click', async () => {
+    const list = rep ? rep.signups.list.map((p) => p.email).join(', ') : '';
+    try { await navigator.clipboard.writeText(list); toast(`${rep.signups.list.length} email(s) copied.`); } catch (e) { toast('Copy didn’t work on this browser.'); }
+  });
+  $('#couponUseRows').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cwho]');
+    if (!b || !rep) return;
+    const c = rep.coupons.find((x) => x.code === b.dataset.cwho);
+    $('#couponWho').innerHTML = `<p class="tiny muted mt">Who used ${esc(c.code)}</p><ul class="who-list">${c.orders.map((o) => `<li><a href="#" data-order="${esc(o.id)}" style="text-decoration:underline">${esc(orderNo(o))}</a> · ${esc(o.email)} · ${date(o.created_at)} · −${money(o.discount_sen)}</li>`).join('')}</ul>`;
+  });
+  // Open an order or its invoice from anywhere in Reports.
+  $('[data-pane="reports"]').addEventListener('click', (e) => {
+    const inv = e.target.closest('[data-invoice]');
+    const od = e.target.closest('[data-order]');
+    const find = (id) => (repData && repData.orders.find((o) => o.id === id)) || orders.find((o) => o.id === id);
+    if (inv) { const o = find(inv.dataset.invoice); if (o) pdfSafe(() => MINOX.pdf.invoice(o)); }
+    else if (od) { e.preventDefault(); const o = orders.find((x) => x.id === od.dataset.order); if (o) openOrder(o); else toast('Open Orders to see this one.'); }
+  });
+
+  /* --- Collaborators ---------------------------------------------------------------- */
+  let collabs = [];
+  let editingL = null;
+  const lDlg = $('#collabDlg');
+  const lForm = $('#collabForm');
+  async function loadCollabs() {
+    $('#collabRows').innerHTML = '<tr><td colspan="5" class="empty-note">Loading…</td></tr>';
+    try {
+      if (!repData) await loadFinance();
+      collabs = await A.collaborators();
+      $('#collabNote').hidden = true;
+    } catch (e) {
+      collabs = [];
+      $('#collabNote').hidden = false; $('#collabNote').textContent = e.message;
+    }
+    renderCollabs();
+  }
+  function renderCollabs() {
+    if (!$('#collabRows')) return;
+    const name = (id) => (collections.find((c) => c.id === id) || {}).name || 'Deleted collection';
+    const month = REP.range('month');
+    const sold = (c) => (repData ? REP.lines(repData.orders.filter((o) => new Date(o.created_at) >= month.from && new Date(o.created_at) < month.to), products)
+      .filter((l) => (c.collection_ids || []).includes(l.collection_id)).reduce((n, l) => n + l.item.qty, 0) : 0);
+    $('#collabRows').innerHTML = collabs.length ? collabs.map((c) => `<tr>
+        <td><b><a href="#" data-editcollab="${esc(c.id)}" style="text-decoration:underline">${esc(c.name)}</a></b><br><span class="small muted">${esc(c.email)}</span>${c.active === false ? ' <span class="badge s-cancelled">Off</span>' : ''}</td>
+        <td>${(c.collection_ids || []).map((id) => esc(name(id))).join(', ') || '<span class="muted">None yet</span>'}</td>
+        <td class="num">${Number(c.share_percent)}%</td><td class="num">${sold(c)}</td>
+        <td><button class="btn btn-sm" type="button" data-statement="${esc(c.id)}">Statement PDF</button></td></tr>`).join('')
+      : `<tr><td colspan="5" class="empty-note">No collaborators yet.</td></tr>`;
+  }
+  function openCollab(c) {
+    editingL = c;
+    lForm.reset();
+    $('#lTitle').textContent = c ? 'Edit collaborator' : 'Add a collaborator';
+    const chosen = c ? c.collection_ids || [] : [];
+    $('#lCollections').innerHTML = collections.length
+      ? collections.map((k) => `<label class="check"><input type="checkbox" data-lcol="${esc(k.id)}" ${chosen.includes(k.id) ? 'checked' : ''}><span>${esc(k.name)}</span></label>`).join('')
+      : '<p class="small muted">No collections yet — add one in Collections first.</p>';
+    if (c) { lForm.name.value = c.name; lForm.email.value = c.email; lForm.share_percent.value = Number(c.share_percent); lForm.note.value = c.note || ''; lForm.active.checked = c.active !== false; }
+    $('#lDelete').hidden = !c;
+    setMsg($('#lMsg'), '');
+    openDlg(lDlg);
+  }
+  $('#newCollab').addEventListener('click', () => openCollab(null));
+  $('#collabRows').addEventListener('click', async (e) => {
+    const ed = e.target.closest('[data-editcollab]');
+    const st = e.target.closest('[data-statement]');
+    if (ed) { e.preventDefault(); openCollab(collabs.find((c) => c.id === ed.dataset.editcollab)); }
+    if (st) {
+      st.disabled = true;
+      try {
+        const s = await A.collabStatement(st.dataset.statement, period.from, period.to);
+        MINOX.pdf.collabStatement(s, REP.statement(s), period);
+      } catch (err) { toast(err.message); }
+      finally { st.disabled = false; }
+    }
+  });
+  lForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = lForm;
+    const pct = parseFloat(f.share_percent.value || '0');
+    if (!(pct >= 0 && pct <= 100)) return setMsg($('#lMsg'), 'Share must be between 0 and 100%.', true);
+    const picked = $$('[data-lcol]', lDlg).filter((x) => x.checked).map((x) => x.dataset.lcol);
+    $('#lSave').disabled = true;
+    try {
+      await A.saveCollaborator({ id: editingL && editingL.id, name: f.name.value, email: f.email.value, share_percent: pct, note: f.note.value.trim(), active: f.active.checked }, picked);
+      lDlg.close();
+      toast(`${f.name.value.trim()} saved. Tell them to sign up with ${f.email.value.trim().toLowerCase()} and open Account.`);
+      await loadCollabs();
+    } catch (err) { setMsg($('#lMsg'), err.message, true); }
+    finally { $('#lSave').disabled = false; }
+  });
+  $('#lDelete').addEventListener('click', async () => {
+    if (!editingL || !confirm(`Remove ${editingL.name}? They will no longer see any sales. Their MINOX account stays.`)) return;
+    try { await A.deleteCollaborator(editingL.id); lDlg.close(); toast('Collaborator removed.'); await loadCollabs(); }
+    catch (err) { setMsg($('#lMsg'), err.message, true); }
+  });
+
   /* --- Start ------------------------------------------------------------------------ */
   async function start() {
     if (api.mode === 'offline') {
@@ -663,11 +857,11 @@
     $('#loading').hidden = true;
     $('#adminApp').hidden = false;
     const start = location.hash.slice(1);
-    view(['overview', 'products', 'collections', 'coupons', 'blast', 'orders', 'settings'].includes(start) ? start : 'overview');
+    view(VIEWS.includes(start) ? start : 'overview');
   }
   window.addEventListener('hashchange', () => {
     const v = location.hash.slice(1);
-    if (!$('#adminApp').hidden && ['overview', 'products', 'collections', 'coupons', 'blast', 'orders', 'settings'].includes(v)) view(v);
+    if (!$('#adminApp').hidden && VIEWS.includes(v)) view(v);
   });
   api.auth.onChange((event) => { if (event === 'SIGNED_OUT') location.href = 'account.html'; });
   start();

@@ -123,21 +123,31 @@
             </ul>
           </div>
         </div>
-        ${o.status === 'pending_payment' ? `<div><button class="btn btn-sm btn-danger" data-cancel="${esc(o.id)}">Cancel this order</button></div>` : ''}
+        <div class="row">
+          ${o.status !== 'cancelled' ? `<button class="btn btn-sm" type="button" data-invoice="${esc(o.id)}">${o.payment_status === 'paid' ? 'Download receipt (PDF)' : 'Download invoice (PDF)'}</button>` : ''}
+          ${o.status === 'pending_payment' ? `<button class="btn btn-sm btn-danger" data-cancel="${esc(o.id)}">Cancel this order</button>` : ''}
+        </div>
       </div>
     </details>`;
   }
 
+  let myOrders = [];
   async function renderOrders(openNo) {
     const list = $('#orderList');
     try {
-      const orders = await api.orders.mine();
+      const orders = (myOrders = await api.orders.mine());
       list.innerHTML = orders.length
         ? orders.map((o, i) => orderHtml(o, openNo ? String(o.order_no) === openNo : i === 0)).join('')
         : `<div class="panel empty-note"><p><b>No orders yet.</b></p><p class="small mt" style="margin-top:6px">When you buy something it shows up here, with tracking.</p><p class="mt"><a class="btn btn-dark" href="index.html#shop">Go to the shop</a></p></div>`;
     } catch (e) { list.innerHTML = `<div class="banner err">${esc(e.message)}</div>`; }
   }
   $('#orderList').addEventListener('click', async (e) => {
+    const inv = e.target.closest('[data-invoice]');
+    if (inv) {
+      const o = myOrders.find((x) => x.id === inv.dataset.invoice);
+      try { if (o) MINOX.pdf.invoice(o); } catch (err) { toast(err.message); }
+      return;
+    }
     const b = e.target.closest('[data-cancel]');
     if (!b || !confirm('Cancel this order? The items go back into stock.')) return;
     b.disabled = true;
@@ -200,6 +210,7 @@
     $('#meEmail').textContent = me.email;
     $('#meHello').textContent = 'Hi, ' + ((me.full_name || '').split(' ')[0] || 'there') + '.';
     $('#adminBtn').hidden = $('#adminLink').hidden = me.role !== 'admin';
+    if (api.collab) api.collab.me().then((c) => { $('#partnerBtn').hidden = !c; }).catch(() => {});
     const f = $('#profileForm');
     f.full_name.value = me.full_name || '';
     f.phone.value = me.phone || '';
