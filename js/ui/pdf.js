@@ -128,8 +128,8 @@ MINOX.pdf = (function () {
     ], { columns: right(1) });
 
     y = section(d, y, 'By collection');
-    y = table(d, y + 2, ['Collection', 'Units', 'Net sales', 'Cost', 'Collaborator', 'Share', 'Profit'],
-      r.byCollection.map((g) => [g.name, String(g.units), rm(g.net), rm(g.cost) + (g.costMissing ? '*' : ''), g.collab || '-', rm(g.share), rm(g.profit)]),
+    y = table(d, y + 2, ['Collection', 'Units', 'Net sales', 'Cost', 'Collaborator', 'Their share', 'MINOX profit'],
+      r.byCollection.map((g) => [g.name, String(g.units), rm(g.net), rm(g.cost) + (g.costMissing ? '*' : ''), g.collab ? `${g.collab} (${g.pct}% of ${g.basis})` : '-', rm(g.share), rm(g.profit)]),
       { columns: right(1, 2, 3, 5, 6), foot: ['Total', String(T.units), rm(T.net), rm(T.cost), '', rm(T.share), rm(T.profit)] });
     if (T.costMissing) { d.setFontSize(8); d.setTextColor(110); d.text('* Some shirts have no cost price yet; add it in Admin > Shirts.', 14, y - 5); d.setTextColor(10); y += 2; }
 
@@ -158,21 +158,36 @@ MINOX.pdf = (function () {
   function collabStatement(s, st, period) {
     const d = doc();
     const c = s.collaborator || {};
-    let y = header(d, 'Collaborator statement', [`${c.name} · ${period.label}`, `Collections: ${(s.collections || []).map((x) => x.name).join(', ') || '-'} · Share: ${st.pct}% of net sales`]);
+    const T = st.totals;
+    const onProfit = st.basis !== 'sales';
+    const name = (x) => `${x.product}${x.colour ? ' - ' + x.colour : ''}`;
+    let y = header(d, 'Collaborator statement', [`${c.name} · ${period.label}`, `Collections: ${(s.collections || []).map((x) => x.name).join(', ') || '-'}`,
+      `Agreed split of ${onProfit ? 'profit' : 'sales'}: ${st.pct}% to ${c.name}, ${st.minoxPct}% to MINOX`]);
     y = section(d, y, 'Summary');
-    y = table(d, y + 2, ['Item', 'Amount'], [
-      ['Orders', String(st.totals.orders)], ['Pieces sold', String(st.totals.units)],
-      ['Sales before discounts', rm(st.totals.gross)], ['Coupon discounts', '- ' + rm(st.totals.discount)],
-      ['Net sales', rm(st.totals.net)], [`Your share (${st.pct}%)`, rm(st.totals.share)],
-    ], { columns: right(1) });
+    const rows = [
+      ['Orders / pieces sold', `${T.orders} / ${T.units}`],
+      ['Sales before coupons', rm(T.gross)], ['Coupon discounts', '- ' + rm(T.discount)], ['Sales after coupons', rm(T.net)],
+    ];
+    if (onProfit) rows.push(['Production cost', '- ' + rm(T.cost)], ['Profit to split', rm(T.profit)]);
+    rows.push([`MINOX keeps (${st.minoxPct}%)`, rm(T.minox)], [`Amount due to ${c.name} (${st.pct}%)`, rm(T.share)]);
+    d.autoTable({ ...tableStyle, startY: y + 2, head: [['Item', 'Amount'].map(t)], body: rows.map((r) => r.map(t)), columnStyles: { 1: { halign: 'right' } },
+      didParseCell: (h) => { if (h.section === 'head' && h.column.index === 1) h.cell.styles.halign = 'right'; if (h.section === 'body' && h.row.index === rows.length - 1) { h.cell.styles.fontStyle = 'bold'; h.cell.styles.fontSize = 10.5; h.cell.styles.fillColor = [242, 241, 237]; } } });
+    y = d.lastAutoTable.finalY + 4;
+    d.setFontSize(8); d.setTextColor(110);
+    const notes = [onProfit ? 'Profit = sale price after coupons - production cost. Delivery charges are not included.' : 'Split on the sale price after coupons. Delivery charges are not included.',
+      'Only paid orders that are not cancelled are counted. If a sale makes a loss, nothing is due to the collaborator for it.'];
+    if (onProfit && st.costMissing) notes.push(`${st.costMissing} piece(s) had no production cost entered, so their full sale price is counted as profit.`);
+    notes.forEach((n, i) => d.text(t(n), 14, y + i * 4));
+    d.setTextColor(10);
+    y += notes.length * 4 + 6;
     y = section(d, y, 'By product and size');
-    y = table(d, y + 2, ['Product', 'Size', 'Qty', 'Net sales', 'Your share'],
-      st.byProduct.map((p) => [`${p.product}${p.colour ? ' - ' + p.colour : ''}`, p.size, String(p.qty), rm(p.net), rm(p.share)]),
-      { columns: right(2, 3, 4), foot: ['Total', '', String(st.totals.units), rm(st.totals.net), rm(st.totals.share)] });
+    y = table(d, y + 2, ['Product', 'Size', 'Qty', 'Sales', 'Cost', 'Profit', 'To you', 'MINOX'],
+      st.byProduct.map((p) => [name(p), p.size, String(p.qty), rm(p.net), rm(p.cost), rm(p.profit), rm(p.share), rm(p.minox)]),
+      { columns: right(2, 3, 4, 5, 6, 7), foot: ['Total', '', String(T.units), rm(T.net), rm(T.cost), rm(T.profit), rm(T.share), rm(T.minox)] });
     y = section(d, y, 'Every sale');
-    table(d, y + 2, ['Order', 'Date', 'Product', 'Size', 'Qty', 'Net', 'Share'],
-      st.lines.map((l) => ['MX-' + l.order_no, day(l.date), `${l.product}${l.colour ? ' - ' + l.colour : ''}`, l.size, String(l.qty), rm(l.net_sen), rm(l.share_sen)]),
-      { columns: right(4, 5, 6) });
+    table(d, y + 2, ['Order', 'Date', 'Product', 'Size', 'Qty', 'Sales', 'Cost', 'Profit', 'To you'],
+      st.lines.map((l) => ['MX-' + l.order_no, day(l.date), name(l), l.size, String(l.qty), rm(l.net_sen), l.cost_known ? rm(l.cost_sen) : 'not set', rm(l.profit_sen), rm(l.share_sen)]),
+      { columns: right(4, 5, 6, 7, 8) });
     footer(d);
     save(d, `MINOX-statement-${c.name}-${period.label}.pdf`);
   }

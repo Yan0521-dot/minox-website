@@ -464,6 +464,16 @@ window.MINOX = window.MINOX || {};
         if (error) fail(/product_costs/.test(error.message) ? 'Run supabase/finance.sql in Supabase first (see README → Reports).' : error);
         return Object.fromEntries(data.map((r) => [r.product_id, r.cost_sen]));
       },
+      // Production cost of each sold line, saved when it sold: { order_item_id: unit_cost_sen }.
+      async itemCosts() {
+        const out = {};
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await sb.from('order_item_costs').select('order_item_id, unit_cost_sen').range(from, from + 999);
+          if (error) fail(/order_item_costs/.test(error.message) ? 'Run the latest supabase/finance.sql in Supabase (see README → Reports).' : error);
+          data.forEach((r) => (out[r.order_item_id] = r.unit_cost_sen));
+          if (data.length < 1000) return out;
+        }
+      },
       async saveCost(productId, sen) {
         const q = sen == null
           ? sb.from('product_costs').delete().eq('product_id', productId)
@@ -477,10 +487,10 @@ window.MINOX = window.MINOX || {};
         return data.map(({ links, ...c }) => ({ ...c, collection_ids: (links || []).map((l) => l.collection_id) }));
       },
       async saveCollaborator(c, collectionIds) {
-        const row = { name: c.name.trim(), email: c.email.trim().toLowerCase(), share_percent: Number(c.share_percent) || 0, note: c.note || null, active: c.active !== false };
+        const row = { name: c.name.trim(), email: c.email.trim().toLowerCase(), share_percent: Number(c.share_percent) || 0, share_basis: c.share_basis === 'sales' ? 'sales' : 'profit', note: c.note || null, active: c.active !== false };
         const q = c.id ? sb.from('collaborators').update(row).eq('id', c.id) : sb.from('collaborators').insert(row);
         const { data, error } = await q.select().single();
-        if (error) fail(/duplicate/.test(error.message) ? 'That email is already a collaborator.' : /email_check|check constraint/.test(error.message) ? 'Check the email address.' : error);
+        if (error) fail(/duplicate/.test(error.message) ? 'That email is already a collaborator.' : /share_basis/.test(error.message) ? 'Run the latest supabase/finance.sql in Supabase first (it adds the profit split).' : /email_check|check constraint/.test(error.message) ? 'Check the email address.' : error);
         const { error: e1 } = await sb.from('collaborator_collections').delete().eq('collaborator_id', data.id);
         if (e1) fail(e1);
         if (collectionIds.length) {
@@ -515,7 +525,7 @@ window.MINOX = window.MINOX || {};
       async me() {
         const u = await user();
         if (!u) return null;
-        const { data, error } = await sb.from('collaborators').select('id, name, email, share_percent').eq('email', u.email.toLowerCase()).maybeSingle();
+        const { data, error } = await sb.from('collaborators').select('*').eq('email', u.email.toLowerCase()).maybeSingle();
         if (error || !data) return null; // not a collaborator (or finance.sql not run yet)
         const { data: ok } = await sb.rpc('is_collaborator');
         return ok ? data : null;

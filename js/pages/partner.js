@@ -25,19 +25,24 @@
     const T = st.totals;
     const cols = (raw.collections || []).map((c) => c.name);
     $('#pName').textContent = raw.collaborator ? raw.collaborator.name : 'Your sales';
-    $('#pLead').innerHTML = cols.length
-      ? `Sales of <b>${cols.map(esc).join(', ')}</b>${st.pct ? ` · your share is <b>${st.pct}%</b> of net sales` : ''}.`
-      : 'No collection is linked to your account yet. Ask MINOX to link it.';
+    const onProfit = st.basis !== 'sales';
+    $('#pLead').innerHTML = cols.length ? `Sales of <b>${cols.map(esc).join(', ')}</b>.` : 'No collection is linked to your account yet. Ask MINOX to link it.';
+    $('#pSplit').innerHTML = `<b>Agreed split of ${onProfit ? 'profit' : 'sales'}:</b> <span><b>${st.pct}%</b> to you · <b>${st.minoxPct}%</b> to MINOX</span>
+      <span class="small muted">${onProfit ? 'Profit = sale price after coupons − production cost.' : 'Split on the sale price after coupons.'}</span>`;
     $('#periodTitle').textContent = period.label;
     $('#pStats').innerHTML = [
-      [T.units, 'Pieces sold'], [T.orders, 'Orders'], [money(T.net), 'Net sales (after coupons)'],
-      st.pct ? [money(T.share), `Your share (${st.pct}%)`] : [money(T.gross), 'Sales before coupons'],
-    ].map(([b, s]) => `<div class="stat"><b>${esc(String(b))}</b><span>${esc(s)}</span></div>`).join('');
-    $('#prodRows').innerHTML = st.byProduct.length ? st.byProduct.map((p) => `<tr><td>${esc(p.product)}${p.colour ? ' — ' + esc(p.colour) : ''}</td><td>${esc(p.size)}</td><td class="num">${p.qty}</td><td class="num">${money(p.net)}</td><td class="num">${money(p.share)}</td></tr>`).join('')
-      : '<tr><td colspan="5" class="empty-note">No sales in this period yet.</td></tr>';
-    $('#prodFoot').innerHTML = st.byProduct.length ? `<tr><td>Total</td><td></td><td class="num">${T.units}</td><td class="num">${money(T.net)}</td><td class="num">${money(T.share)}</td></tr>` : '';
-    $('#lineRows').innerHTML = st.lines.length ? [...st.lines].reverse().map((l) => `<tr><td>MX-${esc(l.order_no)}</td><td>${date(l.date)}</td><td>${esc(l.product)}${l.colour ? ' — ' + esc(l.colour) : ''}</td><td>${esc(l.size)}</td><td class="num">${l.qty}</td><td class="num">${money(l.net_sen)}</td><td class="num">${money(l.share_sen)}</td></tr>`).join('')
-      : '<tr><td colspan="7" class="empty-note">No sales in this period yet.</td></tr>';
+      [T.units, `Pieces sold · ${T.orders} order(s)`], [money(T.net), 'Sales (after coupons)'],
+      onProfit ? [money(T.cost), 'Production cost'] : null, onProfit ? [money(T.profit), 'Profit'] : null,
+      [money(T.share), `You receive (${st.pct}%)`], [money(T.minox), `MINOX keeps (${st.minoxPct}%)`],
+    ].filter(Boolean).map(([b, s], i, all) => `<div class="stat${i === all.length - 2 ? ' stat-hi' : ''}"><b>${esc(String(b))}</b><span>${esc(s)}</span></div>`).join('');
+    $('#pCostNote').hidden = !(onProfit && st.costMissing);
+    $('#pCostNote').textContent = `${st.costMissing} piece(s) don’t have a production cost entered yet, so their profit is shown as the full sale price. MINOX will update this.`;
+    const name = (x) => `${esc(x.product)}${x.colour ? ' — ' + esc(x.colour) : ''}`;
+    $('#prodRows').innerHTML = st.byProduct.length ? st.byProduct.map((p) => `<tr><td>${name(p)}</td><td>${esc(p.size)}</td><td class="num">${p.qty}</td><td class="num">${money(p.net)}</td><td class="num">${money(p.cost)}</td><td class="num">${money(p.profit)}</td><td class="num"><b>${money(p.share)}</b></td><td class="num">${money(p.minox)}</td></tr>`).join('')
+      : '<tr><td colspan="8" class="empty-note">No sales in this period yet.</td></tr>';
+    $('#prodFoot').innerHTML = st.byProduct.length ? `<tr><td>Total</td><td></td><td class="num">${T.units}</td><td class="num">${money(T.net)}</td><td class="num">${money(T.cost)}</td><td class="num">${money(T.profit)}</td><td class="num">${money(T.share)}</td><td class="num">${money(T.minox)}</td></tr>` : '';
+    $('#lineRows').innerHTML = st.lines.length ? [...st.lines].reverse().map((l) => `<tr><td>MX-${esc(l.order_no)}</td><td>${date(l.date)}</td><td>${name(l)}</td><td>${esc(l.size)}</td><td class="num">${l.qty}</td><td class="num">${money(l.net_sen)}</td><td class="num">${l.cost_known ? money(l.cost_sen) : '<span class="muted">not set</span>'}</td><td class="num">${money(l.profit_sen)}</td><td class="num"><b>${money(l.share_sen)}</b></td></tr>`).join('')
+      : '<tr><td colspan="9" class="empty-note">No sales in this period yet.</td></tr>';
   }
 
   $$('#periodChips [data-period]').forEach((b) => b.addEventListener('click', () => {

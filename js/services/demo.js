@@ -231,7 +231,9 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
         if (coupon) d.redemptions.push({ id: d.redemptions.length + 1, coupon_id: coupon.id, user_id: u.id, order_id: o.id, discount_sen: disc, created_at: now() });
         lines.forEach((l) => {
           l.v.stock -= l.qty;
-          d.items.push({ id: uid(), order_id: o.id, product_id: l.p.id, variant_id: l.v.id, collection_id: l.p.collection_id || null, product_name: l.p.name, colour: l.p.colour, size: l.v.size, unit_price_sen: l.p.price_sen, qty: l.qty });
+          const itemId = uid();
+          if (d.costs && d.costs[l.p.id] != null) { d.itemCosts = d.itemCosts || {}; d.itemCosts[itemId] = d.costs[l.p.id]; }
+          d.items.push({ id: itemId, order_id: o.id, product_id: l.p.id, variant_id: l.v.id, collection_id: l.p.collection_id || null, product_name: l.p.name, colour: l.p.colour, size: l.v.size, unit_price_sen: l.p.price_sen, qty: l.qty });
         });
         addEvent(d, o.id, 'pending_payment', 'Order placed');
         return { id: o.id, order_no: o.order_no, total_sen: o.total_sen };
@@ -447,6 +449,7 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
     async allOrders() { needAdmin(); const d = db(); return later([...d.orders].sort((a, c) => new Date(c.created_at) - new Date(a.created_at)).map((o) => ({ ...o, items: d.items.filter((i) => i.order_id === o.id) }))); },
     async people() { needAdmin(); return later(db().profiles.map(({ id, email, full_name, created_at, news_opt_in, role }) => ({ id, email, full_name, created_at, news_opt_in, role }))); },
     async costs() { needAdmin(); return later({ ...(db().costs || {}) }); },
+    async itemCosts() { needAdmin(); return later({ ...(db().itemCosts || {}) }); },
     async saveCost(productId, sen) {
       needAdmin();
       write((d) => { d.costs = d.costs || {}; if (sen == null) delete d.costs[productId]; else d.costs[productId] = sen; });
@@ -464,7 +467,7 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
         if (d.collaborators.some((x) => x.email === email && x.id !== c.id)) no('That email is already a collaborator.');
         let row = d.collaborators.find((x) => x.id === c.id);
         if (!row) { row = { id: uid(), created_at: now() }; d.collaborators.push(row); }
-        Object.assign(row, { name: c.name.trim(), email, share_percent: pct, note: c.note || null, active: c.active !== false, collection_ids: [...collectionIds] });
+        Object.assign(row, { name: c.name.trim(), email, share_percent: pct, share_basis: c.share_basis === 'sales' ? 'sales' : 'profit', note: c.note || null, active: c.active !== false, collection_ids: [...collectionIds] });
         return { ...row };
       }));
     },
@@ -483,16 +486,17 @@ MINOX.demoBackend = function ({ local, sortProducts }) {
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
       .forEach((o) => d.items.filter((i) => i.order_id === o.id && (c.collection_ids || []).includes(i.collection_id)).forEach((i) => {
         const gross = i.unit_price_sen * i.qty;
-        lines.push({ order_no: o.order_no, date: o.created_at, collection_id: i.collection_id, product: i.product_name, colour: i.colour, size: i.size, qty: i.qty, gross_sen: gross, discount_sen: o.subtotal_sen > 0 ? Math.round((o.discount_sen || 0) * gross / o.subtotal_sen) : 0 });
+        const unit = d.itemCosts && d.itemCosts[i.id] != null ? d.itemCosts[i.id] : d.costs && d.costs[i.product_id] != null ? d.costs[i.product_id] : null;
+        lines.push({ order_no: o.order_no, date: o.created_at, collection_id: i.collection_id, product: i.product_name, colour: i.colour, size: i.size, qty: i.qty, gross_sen: gross, discount_sen: o.subtotal_sen > 0 ? Math.round((o.discount_sen || 0) * gross / o.subtotal_sen) : 0, cost_sen: unit == null ? null : unit * i.qty });
       }));
-    return { collaborator: { id: c.id, name: c.name, share_percent: c.share_percent }, collections: cols.map((x) => ({ id: x.id, name: x.name })), lines };
+    return { collaborator: { id: c.id, name: c.name, share_percent: c.share_percent, share_basis: c.share_basis || 'profit' }, collections: cols.map((x) => ({ id: x.id, name: x.name })), lines };
   }
   const collab = {
     async me() {
       const u = me();
       if (!u) return null;
       const c = (db().collaborators || []).find((x) => x.email === u.email && x.active !== false);
-      return later(c ? { id: c.id, name: c.name, email: c.email, share_percent: c.share_percent } : null);
+      return later(c ? { id: c.id, name: c.name, email: c.email, share_percent: c.share_percent, share_basis: c.share_basis || 'profit' } : null);
     },
     async statement(from, to) {
       const c = await collab.me();

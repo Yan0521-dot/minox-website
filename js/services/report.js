@@ -47,7 +47,8 @@ MINOX.report = (function () {
 
   // Everything the Reports page and the PDF show.
   // costs: { productId: cost_sen }. collaborators: [{ id, name, share_percent, collection_ids }].
-  function build({ orders, products, collections, costs, collaborators, profiles, from, to }) {
+  // itemCosts: { order_item_id: unit cost when sold }. Falls back to today's cost price.
+  function build({ orders, products, collections, costs, itemCosts, collaborators, profiles, from, to }) {
     const inRange = (iso) => { const t = new Date(iso); return t >= from && t < to; };
     const periodOrders = orders.filter((o) => inRange(o.created_at));
     const sales = periodOrders.filter(isSale);
@@ -58,7 +59,8 @@ MINOX.report = (function () {
     const collabOf = {};
     (collaborators || []).filter((c) => c.active !== false).forEach((c) => (c.collection_ids || []).forEach((id) => { if (!collabOf[id]) collabOf[id] = c; }));
 
-    const costOf = (l) => (costs && costs[l.product_id] != null ? costs[l.product_id] * l.item.qty : null);
+    const unit = (l) => (itemCosts && itemCosts[l.item.id] != null ? itemCosts[l.item.id] : costs && costs[l.product_id] != null ? costs[l.product_id] : null);
+    const costOf = (l) => (unit(l) == null ? null : unit(l) * l.item.qty);
 
     // By collection
     const colName = Object.fromEntries((collections || []).map((c) => [c.id, c.name]));
@@ -69,10 +71,14 @@ MINOX.report = (function () {
       g.units += l.item.qty; g.gross += l.gross; g.discount += l.discount; g.net += l.net;
       const c = costOf(l);
       if (c == null) g.costMissing += l.item.qty; else g.cost += c;
+      const who = collabOf[k];
+      if (who) g.share += splitOf((who.share_basis || 'profit') === 'sales' ? l.net : l.net - (c || 0), Number(who.share_percent || 0));
     });
     Object.values(groups).forEach((g) => {
       const c = collabOf[g.id];
-      if (c) { g.collab = c.name; g.share = Math.round(g.net * Number(c.share_percent || 0) / 100); }
+      if (c) {
+        g.collab = c.name; g.pct = Number(c.share_percent || 0); g.basis = c.share_basis || 'profit';
+      }
       g.profit = g.net - g.cost - g.share;
     });
     const byCollection = Object.values(groups).sort((a, b) => b.net - a.net);
@@ -121,23 +127,41 @@ MINOX.report = (function () {
     };
   }
 
+  // The collaborator's part of an amount; nothing is owed on a loss.
+  const splitOf = (amount, pct) => Math.max(0, Math.round(amount * pct / 100));
+
   // Collaborator statement maths (lines come from the database).
+  // basis 'profit': (net sales - production cost) is split; 'sales': net sales is split.
   function statement(s) {
-    const pct = Number((s.collaborator || {}).share_percent || 0);
-    const L = (s.lines || []).map((l) => ({ ...l, net_sen: l.gross_sen - l.discount_sen, share_sen: Math.round((l.gross_sen - l.discount_sen) * pct / 100) }));
+    const c = s.collaborator || {};
+    const pct = Number(c.share_percent || 0);
+    const basis = c.share_basis || 'profit';
+    const L = (s.lines || []).map((l) => {
+      const net = l.gross_sen - l.discount_sen;
+      const costKnown = l.cost_sen != null;
+      const cost = costKnown ? l.cost_sen : 0;
+      const profit = net - cost;
+      const base = basis === 'sales' ? net : profit;
+      const share = splitOf(base, pct);
+      return { ...l, net_sen: net, cost_sen: cost, cost_known: costKnown, profit_sen: profit, base_sen: base, share_sen: share, minox_sen: base - share };
+    });
     const prods = {};
     L.forEach((l) => {
       const k = `${l.product}|${l.colour || ''}|${l.size}`;
-      const p = (prods[k] = prods[k] || { product: l.product, colour: l.colour, size: l.size, qty: 0, gross: 0, discount: 0, net: 0, share: 0 });
-      p.qty += l.qty; p.gross += l.gross_sen; p.discount += l.discount_sen; p.net += l.net_sen; p.share += l.share_sen;
+      const p = (prods[k] = prods[k] || { product: l.product, colour: l.colour, size: l.size, qty: 0, gross: 0, discount: 0, net: 0, cost: 0, profit: 0, share: 0, minox: 0 });
+      p.qty += l.qty; p.gross += l.gross_sen; p.discount += l.discount_sen; p.net += l.net_sen; p.cost += l.cost_sen; p.profit += l.profit_sen; p.share += l.share_sen; p.minox += l.minox_sen;
     });
     const sum = (f) => L.reduce((n, l) => n + f(l), 0);
     return {
-      pct, lines: L,
+      pct, basis, minoxPct: Math.round((100 - pct) * 100) / 100, lines: L,
+      costMissing: L.filter((l) => !l.cost_known).reduce((n, l) => n + l.qty, 0),
       byProduct: Object.values(prods).sort((a, b) => b.qty - a.qty),
-      totals: { units: sum((l) => l.qty), orders: new Set(L.map((l) => l.order_no)).size, gross: sum((l) => l.gross_sen), discount: sum((l) => l.discount_sen), net: sum((l) => l.net_sen), share: sum((l) => l.share_sen) },
+      totals: {
+        units: sum((l) => l.qty), orders: new Set(L.map((l) => l.order_no)).size, gross: sum((l) => l.gross_sen), discount: sum((l) => l.discount_sen),
+        net: sum((l) => l.net_sen), cost: sum((l) => l.cost_sen), profit: sum((l) => l.profit_sen), base: sum((l) => l.base_sen), share: sum((l) => l.share_sen), minox: sum((l) => l.minox_sen),
+      },
     };
   }
 
-  return { isSale, range, lines, build, statement };
+  return { isSale, range, lines, build, statement, splitOf };
 })();

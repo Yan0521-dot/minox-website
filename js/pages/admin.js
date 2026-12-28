@@ -669,9 +669,9 @@
   async function loadFinance() {
     const missing = [];
     const soft = (p, fallback) => p.catch((e) => { missing.push(e.message); return fallback; });
-    const [all, people, cst, cols] = await Promise.all([A.allOrders(), A.people(), soft(A.costs(), {}), soft(A.collaborators(), [])]);
+    const [all, people, cst, ic, cols] = await Promise.all([A.allOrders(), A.people(), soft(A.costs(), {}), soft(A.itemCosts(), {}), soft(A.collaborators(), [])]);
     costs = cst;
-    repData = { orders: all, people, costs: cst, collaborators: cols, missing: [...new Set(missing)] };
+    repData = { orders: all, people, costs: cst, itemCosts: ic, collaborators: cols, missing: [...new Set(missing)] };
     return repData;
   }
   async function loadReports() {
@@ -681,7 +681,7 @@
   }
   function renderReports() {
     if (!repData) return;
-    rep = REP.build({ orders: repData.orders, products, collections, costs: repData.costs, collaborators: repData.collaborators, profiles: repData.people, from: period.from, to: period.to });
+    rep = REP.build({ orders: repData.orders, products, collections, costs: repData.costs, itemCosts: repData.itemCosts, collaborators: repData.collaborators, profiles: repData.people, from: period.from, to: period.to });
     const T = rep.totals;
     $('#reportNote').hidden = !repData.missing.length;
     $('#reportNote').textContent = repData.missing[0] || '';
@@ -700,7 +700,7 @@
     $('#colRows').innerHTML = rep.byCollection.length ? rep.byCollection.map((g) => `<tr>
         <td><b>${esc(g.name)}</b></td><td class="num">${g.units}</td><td class="num">${money(g.net)}</td>
         <td class="num">${money(g.cost)}${g.costMissing ? ' <span class="warn-dot" title="Some shirts have no cost price">*</span>' : ''}</td>
-        <td>${g.collab ? esc(g.collab) : '<span class="muted">—</span>'}</td><td class="num">${g.share ? money(g.share) : '—'}</td>
+        <td>${g.collab ? `${esc(g.collab)}<br><span class="small muted">${g.pct}% of ${g.basis}</span>` : '<span class="muted">—</span>'}</td><td class="num">${g.share ? money(g.share) : '—'}</td>
         <td class="num"><b>${money(g.profit)}</b></td></tr>`).join('')
       : '<tr><td colspan="7" class="empty-note">No paid orders in this period.</td></tr>';
     $('#colFoot').innerHTML = rep.byCollection.length ? `<tr><td>Total</td><td class="num">${T.units}</td><td class="num">${money(T.net)}</td><td class="num">${money(T.cost)}</td><td></td><td class="num">${money(T.share)}</td><td class="num">${money(T.profit)}</td></tr>` : '';
@@ -769,9 +769,9 @@
   const lDlg = $('#collabDlg');
   const lForm = $('#collabForm');
   async function loadCollabs() {
-    $('#collabRows').innerHTML = '<tr><td colspan="5" class="empty-note">Loading…</td></tr>';
+    $('#collabRows').innerHTML = '<tr><td colspan="6" class="empty-note">Loading…</td></tr>';
     try {
-      if (!repData) await loadFinance();
+      await loadFinance();
       collabs = await A.collaborators();
       $('#collabNote').hidden = true;
     } catch (e) {
@@ -784,14 +784,18 @@
     if (!$('#collabRows')) return;
     const name = (id) => (collections.find((c) => c.id === id) || {}).name || 'Deleted collection';
     const month = REP.range('month');
-    const sold = (c) => (repData ? REP.lines(repData.orders.filter((o) => new Date(o.created_at) >= month.from && new Date(o.created_at) < month.to), products)
-      .filter((l) => (c.collection_ids || []).includes(l.collection_id)).reduce((n, l) => n + l.item.qty, 0) : 0);
+    // This month's numbers, with the same maths as Reports.
+    const monthRep = repData ? REP.build({ orders: repData.orders, products, collections, costs: repData.costs, itemCosts: repData.itemCosts, collaborators: collabs, profiles: [], from: month.from, to: month.to }) : null;
+    const mine = (c) => (monthRep ? monthRep.byCollection.filter((g) => (c.collection_ids || []).includes(g.id)) : []);
+    const sold = (c) => mine(c).reduce((n, g) => n + g.units, 0);
+    const owed = (c) => mine(c).filter((g) => g.collab === c.name).reduce((n, g) => n + g.share, 0);
     $('#collabRows').innerHTML = collabs.length ? collabs.map((c) => `<tr>
         <td><b><a href="#" data-editcollab="${esc(c.id)}" style="text-decoration:underline">${esc(c.name)}</a></b><br><span class="small muted">${esc(c.email)}</span>${c.active === false ? ' <span class="badge s-cancelled">Off</span>' : ''}</td>
         <td>${(c.collection_ids || []).map((id) => esc(name(id))).join(', ') || '<span class="muted">None yet</span>'}</td>
-        <td class="num">${Number(c.share_percent)}%</td><td class="num">${sold(c)}</td>
+        <td><b>${Number(c.share_percent)}%</b> them · ${Math.round((100 - Number(c.share_percent)) * 100) / 100}% MINOX<br><span class="small muted">of ${c.share_basis === 'sales' ? 'sales' : 'profit'}</span></td>
+        <td class="num">${sold(c)}</td><td class="num">${money(owed(c))}</td>
         <td><button class="btn btn-sm" type="button" data-statement="${esc(c.id)}">Statement PDF</button></td></tr>`).join('')
-      : `<tr><td colspan="5" class="empty-note">No collaborators yet.</td></tr>`;
+      : `<tr><td colspan="6" class="empty-note">No collaborators yet.</td></tr>`;
   }
   function openCollab(c) {
     editingL = c;
@@ -801,12 +805,29 @@
     $('#lCollections').innerHTML = collections.length
       ? collections.map((k) => `<label class="check"><input type="checkbox" data-lcol="${esc(k.id)}" ${chosen.includes(k.id) ? 'checked' : ''}><span>${esc(k.name)}</span></label>`).join('')
       : '<p class="small muted">No collections yet — add one in Collections first.</p>';
-    if (c) { lForm.name.value = c.name; lForm.email.value = c.email; lForm.share_percent.value = Number(c.share_percent); lForm.note.value = c.note || ''; lForm.active.checked = c.active !== false; }
+    if (c) { lForm.name.value = c.name; lForm.email.value = c.email; lForm.share_percent.value = Number(c.share_percent); lForm.share_basis.value = c.share_basis || 'profit'; lForm.note.value = c.note || ''; lForm.active.checked = c.active !== false; }
+    syncSplit('share_percent');
     $('#lDelete').hidden = !c;
     setMsg($('#lMsg'), '');
     openDlg(lDlg);
   }
   $('#newCollab').addEventListener('click', () => openCollab(null));
+  // The two percentages always add up to 100.
+  const round2 = (n) => Math.round(n * 100) / 100;
+  function syncSplit(from) {
+    const f = lForm;
+    const v = Math.min(100, Math.max(0, parseFloat(f[from].value) || 0));
+    if (from === 'share_percent') f.minox_percent.value = round2(100 - v); else f.share_percent.value = round2(100 - v);
+    const pct = parseFloat(f.share_percent.value) || 0;
+    const who = f.name.value.trim() || 'The collaborator';
+    const eg = f.share_basis.value === 'sales'
+      ? { line: 'Example: a shirt sells for RM150.00', base: 15000 }
+      : { line: 'Example: a shirt sells for RM150.00 and costs RM120.00 to make, so the profit is RM30.00', base: 3000 };
+    const them = REP.splitOf(eg.base, pct);
+    $('#lExample').innerHTML = `${esc(eg.line)} → <b>${esc(who)} gets ${money(them)}</b>, MINOX keeps <b>${money(eg.base - them)}</b>.`;
+  }
+  ['share_percent', 'minox_percent'].forEach((n) => lForm[n].addEventListener('input', () => syncSplit(n)));
+  ['share_basis', 'name'].forEach((n) => lForm[n].addEventListener('input', () => syncSplit('share_percent')));
   $('#collabRows').addEventListener('click', async (e) => {
     const ed = e.target.closest('[data-editcollab]');
     const st = e.target.closest('[data-statement]');
@@ -828,7 +849,7 @@
     const picked = $$('[data-lcol]', lDlg).filter((x) => x.checked).map((x) => x.dataset.lcol);
     $('#lSave').disabled = true;
     try {
-      await A.saveCollaborator({ id: editingL && editingL.id, name: f.name.value, email: f.email.value, share_percent: pct, note: f.note.value.trim(), active: f.active.checked }, picked);
+      await A.saveCollaborator({ id: editingL && editingL.id, name: f.name.value, email: f.email.value, share_percent: pct, share_basis: f.share_basis.value, note: f.note.value.trim(), active: f.active.checked }, picked);
       lDlg.close();
       toast(`${f.name.value.trim()} saved. Tell them to sign up with ${f.email.value.trim().toLowerCase()} and open Account.`);
       await loadCollabs();

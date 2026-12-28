@@ -44,15 +44,17 @@
       <label class="small">To <input type="date" id="periodTo"></label>
     </div>
     <h2 class="period-title" id="periodTitle"></h2>
+    <div class="split-card" id="pSplit"></div>
     <div class="stats" id="pStats"></div>
+    <p class="banner soft" id="pCostNote" hidden></p>
 
     <div class="panel"><h2>By product and size</h2>
-      <div class="table-wrap"><table class="list"><thead><tr><th>Product</th><th>Size</th><th class="num">Sold</th><th class="num">Net sales</th><th class="num">Your share</th></tr></thead><tbody id="prodRows"></tbody><tfoot id="prodFoot"></tfoot></table></div>
+      <div class="table-wrap"><table class="list"><thead><tr><th>Product</th><th>Size</th><th class="num">Sold</th><th class="num">Sales</th><th class="num">Production cost</th><th class="num">Profit</th><th class="num">You get</th><th class="num">MINOX</th></tr></thead><tbody id="prodRows"></tbody><tfoot id="prodFoot"></tfoot></table></div>
     </div>
 
     <div class="panel mt"><h2>Every sale</h2>
-      <div class="table-wrap"><table class="list"><thead><tr><th>Order</th><th>Date</th><th>Product</th><th>Size</th><th class="num">Qty</th><th class="num">Net</th><th class="num">Your share</th></tr></thead><tbody id="lineRows"></tbody></table></div>
-      <p class="small muted mt">Only paid orders that aren’t cancelled are counted. Coupon discounts are spread over each order’s items by price. Customer details are private and not shown.</p>
+      <div class="table-wrap"><table class="list"><thead><tr><th>Order</th><th>Date</th><th>Product</th><th>Size</th><th class="num">Qty</th><th class="num">Sales</th><th class="num">Cost</th><th class="num">Profit</th><th class="num">You get</th></tr></thead><tbody id="lineRows"></tbody></table></div>
+      <p class="small muted mt">Only paid orders that aren’t cancelled are counted. Sales are after coupon discounts (spread over each order’s items by price); delivery is not included. If a sale makes a loss, nothing is due to you for it (MINOX covers the loss). Customer details are private and not shown.</p>
     </div>
   </div>
 </main>

@@ -49,6 +49,34 @@ update public.order_items oi set collection_id = p.collection_id
  where oi.product_id = p.id and oi.collection_id is null and p.collection_id is not null;
 
 -- -----------------------------------------------------------------------------
+-- Production cost of each sold line, saved when the order is placed, so
+-- changing a cost price later doesn't change past statements. In its own
+-- admin-only table: customers can read their order_items, not this.
+-- -----------------------------------------------------------------------------
+create table if not exists public.order_item_costs (
+  order_item_id uuid primary key references public.order_items (id) on delete cascade,
+  unit_cost_sen integer not null check (unit_cost_sen >= 0)
+);
+alter table public.order_item_costs enable row level security;
+grant select, insert, update, delete on public.order_item_costs to authenticated;
+drop policy if exists "admins manage item costs" on public.order_item_costs;
+create policy "admins manage item costs" on public.order_item_costs for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+create or replace function public.order_item_cost()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.order_item_costs (order_item_id, unit_cost_sen)
+  select new.id, c.cost_sen from public.product_costs c where c.product_id = new.product_id
+  on conflict (order_item_id) do nothing;
+  return new;
+end; $$;
+
+drop trigger if exists order_items_cost on public.order_items;
+create trigger order_items_cost after insert on public.order_items
+  for each row execute function public.order_item_cost();
+
+-- -----------------------------------------------------------------------------
 -- Collaborators: a partner (NGO, artist, brand) linked to one or more
 -- collections, with the share of sales they receive. They log in with a normal
 -- MINOX account using the email below and see only their own collections'
@@ -63,6 +91,12 @@ create table if not exists public.collaborators (
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
+
+-- share_percent = the collaborator's part; MINOX keeps the rest.
+-- share_basis 'profit': split (net sales - production cost); 'sales': split net sales.
+alter table public.collaborators add column if not exists share_basis text not null default 'profit';
+alter table public.collaborators drop constraint if exists collaborators_share_basis_check;
+alter table public.collaborators add constraint collaborators_share_basis_check check (share_basis in ('profit', 'sales'));
 
 create table if not exists public.collaborator_collections (
   collaborator_id uuid not null references public.collaborators (id) on delete cascade,
@@ -109,7 +143,7 @@ create policy "collaborator reads own collections" on public.collaborator_collec
 create or replace function public.collab_statement_for(cid uuid, date_from timestamptz, date_to timestamptz)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
-    'collaborator', (select jsonb_build_object('id', c.id, 'name', c.name, 'share_percent', c.share_percent) from public.collaborators c where c.id = cid),
+    'collaborator', (select jsonb_build_object('id', c.id, 'name', c.name, 'share_percent', c.share_percent, 'share_basis', c.share_basis) from public.collaborators c where c.id = cid),
     'collections', coalesce((
       select jsonb_agg(jsonb_build_object('id', co.id, 'name', co.name) order by co.sort, co.name)
         from public.collaborator_collections cc join public.collections co on co.id = cc.collection_id
@@ -119,10 +153,14 @@ returns jsonb language sql stable security definer set search_path = '' as $$
                'order_no', o.order_no, 'date', o.created_at, 'collection_id', oi.collection_id,
                'product', oi.product_name, 'colour', oi.colour, 'size', oi.size, 'qty', oi.qty,
                'gross_sen', oi.unit_price_sen * oi.qty,
-               'discount_sen', case when o.subtotal_sen > 0 then round(o.discount_sen::numeric * oi.unit_price_sen * oi.qty / o.subtotal_sen)::int else 0 end)
+               'discount_sen', case when o.subtotal_sen > 0 then round(o.discount_sen::numeric * oi.unit_price_sen * oi.qty / o.subtotal_sen)::int else 0 end,
+               -- cost when sold; else today's cost price; null = not set yet
+               'cost_sen', coalesce(ic.unit_cost_sen, pc.cost_sen) * oi.qty)
              order by o.created_at, o.order_no)
         from public.order_items oi
         join public.orders o on o.id = oi.order_id
+        left join public.order_item_costs ic on ic.order_item_id = oi.id
+        left join public.product_costs pc on pc.product_id = oi.product_id
        where oi.collection_id in (select collection_id from public.collaborator_collections where collaborator_id = cid)
          and o.payment_status = 'paid' and o.status <> 'cancelled'
          and o.created_at >= date_from and o.created_at < date_to), '[]'::jsonb)

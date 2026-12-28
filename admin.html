@@ -147,7 +147,7 @@
         <div class="stats" id="reportStats"></div>
 
         <div class="panel"><h2>Profit by collection</h2>
-          <div class="table-wrap"><table class="list"><thead><tr><th>Collection</th><th class="num">Sold</th><th class="num">Net sales</th><th class="num">Cost</th><th>Collaborator</th><th class="num">Their share</th><th class="num">Profit</th></tr></thead><tbody id="colRows"></tbody><tfoot id="colFoot"></tfoot></table></div>
+          <div class="table-wrap"><table class="list"><thead><tr><th>Collection</th><th class="num">Sold</th><th class="num">Net sales</th><th class="num">Cost</th><th>Collaborator</th><th class="num">Their share</th><th class="num">MINOX profit</th></tr></thead><tbody id="colRows"></tbody><tfoot id="colFoot"></tfoot></table></div>
           <p class="small muted" id="costHint" hidden></p>
         </div>
 
@@ -174,9 +174,9 @@
       <!-- Collaborators: partner accounts that see their collection's sales -->
       <section data-pane="collabs" hidden>
         <div class="spread"><h1>Collaborators</h1><button class="btn btn-dark" id="newCollab" type="button">+ Add a collaborator</button></div>
-        <p class="lead">Link a partner to their collection. They sign up on MINOX with the <b>same email</b>, then open <b>Account → Collaborator sales</b> to see only that collection’s sales and download a PDF statement. They never see customer names, emails or addresses.</p>
+        <p class="lead">Link a partner to their collection and set how each sale is split between them and MINOX. They sign up on MINOX with the <b>same email</b>, then open <b>Account → Collaborator sales</b> to see only that collection’s sales and download a PDF statement. They never see customer names, emails or addresses.</p>
         <p class="banner soft" id="collabNote" hidden></p>
-        <div class="table-wrap"><table class="list"><thead><tr><th>Collaborator</th><th>Collections</th><th class="num">Share</th><th class="num">Sold (this month)</th><th></th></tr></thead><tbody id="collabRows"></tbody></table></div>
+        <div class="table-wrap"><table class="list"><thead><tr><th>Collaborator</th><th>Collections</th><th>Split</th><th class="num">Sold (this month)</th><th class="num">They get (this month)</th><th></th></tr></thead><tbody id="collabRows"></tbody></table></div>
       </section>
 
       <section data-pane="settings" hidden>
@@ -345,10 +345,21 @@
         <label>Name<input name="name" required maxlength="120" placeholder="Rumah HOPE"></label>
         <label>Login email <span class="hint">They sign up with this email</span><input name="email" type="email" required placeholder="partner@example.com"></label>
       </div>
-      <div class="row2">
-        <label>Their share (%) <span class="hint">Of net sales of their collection. 0 if none.</span><input name="share_percent" type="number" min="0" max="100" step="0.01" value="0"></label>
-        <label>Note <span class="hint">Optional, only admins see it</span><input name="note" maxlength="200" placeholder="10% donated each month"></label>
-      </div>
+      <fieldset class="split-box">
+        <legend>Split per sale</legend>
+        <label>Split the
+          <select name="share_basis">
+            <option value="profit">Profit — sale price after coupons, minus production cost</option>
+            <option value="sales">Sales — the whole sale price after coupons</option>
+          </select>
+        </label>
+        <div class="row2">
+          <label>Collaborator gets (%)<input name="share_percent" type="number" min="0" max="100" step="0.01" value="90" required></label>
+          <label>MINOX keeps (%)<input name="minox_percent" type="number" min="0" max="100" step="0.01" value="10" required></label>
+        </div>
+        <p class="split-eg" id="lExample"></p>
+      </fieldset>
+      <label>Note <span class="hint">Optional, only admins see it</span><input name="note" maxlength="200" placeholder="Agreed 90/10 on profit, paid monthly"></label>
       <fieldset>
         <legend>Their collections</legend>
         <div class="check-list" id="lCollections"></div>

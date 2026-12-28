@@ -232,3 +232,10 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .period-custom input { min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; }
 .who-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; font-size: 14px; }
 .warn-dot { color: #b45309; font-weight: 900; }
+
+.split-box { display: grid; gap: 12px; }
+.split-eg { margin: 0; padding: 10px 12px; background: #f6f5f1; border-radius: 10px; font-size: 14px; }
+.split-card { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; padding: 14px 16px; margin-bottom: 14px; background: var(--black, #0a0a0a); color: #fff; border-radius: 12px; }
+.split-card .muted { color: #bbb; width: 100%; }
+.stat-hi { background: #0a0a0a; color: #fff; border-color: #0a0a0a; }
+.stat-hi span { color: #ccc; }
